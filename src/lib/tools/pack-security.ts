@@ -1,6 +1,6 @@
 import { chk, num, sel, textTool, genTool, tool, txt } from "./helpers";
 import type { Tool } from "./types";
-import { caesar, rot13, utf8b64 } from "./str";
+import { caesar, md5, rot13, utf8b64 } from "./str";
 
 const WORDS = "amber anchor apple arrow atlas autumn baker bamboo beacon birch bishop bison blanket bloom boulder breeze bridge bronze brook cabin cactus candle canyon carbon cedar chalk cherry cinder clover cobalt comet copper coral cotton crane creek crystal dawn delta desert drift eagle earth ember emerald falcon feather fern field finch flint forest frost garnet glacier granite grove harbor hazel heron hollow indigo iron island ivory jade jasper jungle kettle lagoon lantern lark lava lemon lilac linen lunar maple marble meadow mesa mint mist moss nectar nickel north nova oak oasis ocean onyx opal orchard otter pearl pebble pepper pine planet plum prairie prism quartz quill rain raven reed ridge river robin rover ruby sage sand sapphire scarlet shadow shell silver sky slate snow solar sparrow spruce star steel stone storm summit sunset swift thistle thunder tide timber topaz trail tulip tundra umber valley vapor velvet violet walnut wave willow wind winter wolf zephyr zinc".split(" ");
 
@@ -263,5 +263,84 @@ export const securityTools: Tool[] = [
     kind: "custom",
     ui: "qr",
     also: ["utilities", "business"],
+  }),
+
+  textTool("md5-generator", "MD5 Generator", "security", {
+    tagline: "MD5 hex digest for any text.",
+    summary: "Compute the MD5 hash of text as a 32-character hex digest. MD5 is legacy — use it for checksums and old systems, not new security.",
+    keywords: ["md5", "md5 hash", "md5 generator"],
+    worksWith: ["text", "code"],
+    options: [chk("upper", "Uppercase output", false)],
+    run: (s, o) => {
+      const h = md5(s);
+      return o.upper ? h.toUpperCase() : h;
+    },
+  }),
+
+  genTool("uuid-v7-generator", "UUID v7 Generator", "security", {
+    tagline: "Time-ordered UUIDs that sort by creation.", 
+    summary: "Generate RFC 9562 version 7 UUIDs: a millisecond timestamp plus randomness, so they sort chronologically — ideal as database keys.",
+    keywords: ["uuid v7", "time ordered uuid", "sortable uuid"],
+    worksWith: ["none"],
+    options: [num("count", "How many", 5, { min: 1, max: 100 }), chk("upper", "Uppercase", false), chk("braces", "Wrap in braces", false)],
+    generate: (o) => Array.from({ length: o.count }, () => {
+      const ts = BigInt(Date.now()).toString(16).padStart(12, "0");
+      const rnd = crypto.getRandomValues(new Uint8Array(10));
+      const h = Array.from(rnd).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const variant = ((parseInt(h[0], 16) & 0x3) | 0x8).toString(16);
+      const x = `${ts}7${h.slice(1, 4)}${variant}${h.slice(4, 19)}`;
+      let uuid = `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+      if (o.upper) uuid = uuid.toUpperCase();
+      return o.braces ? `{${uuid}}` : uuid;
+    }).join("\n"),
+  }),
+
+  genTool("ulid-generator", "ULID Generator", "security", {
+    tagline: "Sortable 128-bit identifiers in Crockford Base32.", 
+    summary: "Generate ULIDs: a millisecond timestamp and randomness encoded as 26 Crockford Base32 characters that sort by creation time.",
+    keywords: ["ulid", "sortable id", "unique id"],
+    worksWith: ["none"],
+    options: [num("count", "How many", 5, { min: 1, max: 100 }), chk("lower", "Lowercase", false)],
+    generate: (o) => Array.from({ length: o.count }, () => {
+      const enc = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+      let t = BigInt(Date.now());
+      const timeChars = new Array(10).fill("0");
+      for (let i = 9; i >= 0; i--) { timeChars[i] = enc[Number(t & 31n)]; t >>= 5n; }
+      const rnd = crypto.getRandomValues(new Uint8Array(10));
+      let v = 0n;
+      for (const b of rnd) v = (v << 8n) | BigInt(b);
+      const randChars = new Array(16).fill("0");
+      for (let i = 15; i >= 0; i--) { randChars[i] = enc[Number(v & 31n)]; v >>= 5n; }
+      const id = timeChars.join("") + randChars.join("");
+      return o.lower ? id.toLowerCase() : id;
+    }).join("\n"),
+  }),
+
+  tool("hmac-generator", "HMAC Generator", "security", {
+    tagline: "SHA-family HMAC signatures for any key and message.",
+    summary: "Compute HMAC signatures (SHA-1/256/384/512) over a message with your key, output as hex or Base64 — the building block of webhooks and signed requests.",
+    keywords: ["hmac", "hmac sha256", "signature generator"],
+    worksWith: ["text", "code"],
+    kind: "custom",
+    ui: "hmac",
+    also: ["developer"],
+  }),
+
+  tool("totp-generator", "TOTP Generator", "security", {
+    tagline: "Live authenticator codes from a Base32 secret.",
+    summary: "Compute the current RFC 6238 TOTP code (the kind authenticator apps show) from a Base32 secret, with a countdown to the next code.",
+    keywords: ["totp", "authenticator code", "2fa generator", "otp"],
+    worksWith: ["none"],
+    kind: "custom",
+    ui: "totp",
+  }),
+
+  tool("aes-encryption", "Text Encryption (AES)", "security", {
+    tagline: "Encrypt text with a passphrase; decrypt it anywhere here.",
+    summary: "Encrypt text with AES-256-GCM and a PBKDF2-derived key from your passphrase. The output bundles the salt and IV, so the same passphrase decrypts it later.",
+    keywords: ["aes encryption", "encrypt text", "decrypt text", "aes gcm"],
+    worksWith: ["text"],
+    kind: "custom",
+    ui: "aes",
   }),
 ];

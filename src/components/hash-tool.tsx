@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Copy, Check, Fingerprint } from "lucide-react";
+import { md5 } from "@/lib/tools/str";
 
 const ALGOS: { id: AlgorithmIdentifier; label: string }[] = [
+  { id: "MD5" as AlgorithmIdentifier, label: "MD5" },
   { id: "SHA-1", label: "SHA-1" },
   { id: "SHA-256", label: "SHA-256" },
   { id: "SHA-384", label: "SHA-384" },
@@ -11,6 +13,7 @@ const ALGOS: { id: AlgorithmIdentifier; label: string }[] = [
 ];
 
 async function digest(algo: AlgorithmIdentifier, text: string) {
+  if (algo === "MD5") return md5(text);
   const buf = await crypto.subtle.digest(algo, new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

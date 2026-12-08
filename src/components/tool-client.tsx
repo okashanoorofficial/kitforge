@@ -9,6 +9,9 @@ import { HashTool } from "./hash-tool";
 import { JwtTool } from "./jwt-tool";
 import { Base64ImageTool } from "./base64-image-tool";
 import { PlaceholderTool } from "./placeholder-tool";
+import { HmacTool } from "./hmac-tool";
+import { TotpTool } from "./totp-tool";
+import { AesTool } from "./aes-tool";
 
 export function ToolClient({ slug }: { slug: string }) {
   const tool = getTool(slug);
@@ -61,6 +64,12 @@ export function ToolClient({ slug }: { slug: string }) {
       return <Base64ImageTool />;
     case "placeholder":
       return <PlaceholderTool options={tool.options} />;
+    case "hmac":
+      return <HmacTool />;
+    case "totp":
+      return <TotpTool />;
+    case "aes":
+      return <AesTool />;
     default:
       return <ToolRunner tool={tool} />;
   }

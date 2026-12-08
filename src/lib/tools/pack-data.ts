@@ -562,4 +562,25 @@ export const dataTools: Tool[] = [
       return String(s).split(/\r?\n/).map((l) => (l ? l.split(from).join(to) : l)).join("\n");
     },
   }),
+
+
+  genTool("mock-csv", "Mock CSV Generator", "data", {
+    tagline: "Fake tabular data for testing.",
+    summary: "Generate a realistic CSV file with names, emails and numbers for demos and tests.",
+    keywords: ["mock csv", "fake csv", "sample csv", "generate csv", "test data"],
+    worksWith: ["csv", "none"],
+    options: [num("rows", "Rows", 10, { min: 1, max: 200 })],
+    generate: (o) => {
+      const n = Math.max(1, Math.min(200, Number(o.rows) || 10));
+      const first = ["Ali","Sara","Omar","Lina","Hassan","Mina","Zara","Yusuf","Noor","Leo"];
+      const last = ["Khan","Ahmed","Mirza","Shah","Raza","Malik","Iqbal","Baig","Syed","Dar"];
+      const lines = ["id,first_name,last_name,email,age,score"];
+      for (let i = 1; i <= n; i++) {
+        const f = first[(i - 1) % first.length];
+        const l = last[(i * 3) % last.length];
+        lines.push(`${i},${f},${l},${f.toLowerCase()}.${l.toLowerCase()}@example.com,${20 + (i % 30)},${(Math.random() * 100).toFixed(1)}`);
+      }
+      return lines.join("\n");
+    },
+  }),
 ];

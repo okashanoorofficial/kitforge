@@ -1151,7 +1151,7 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
-  if (tool === "normalize-audio") {
+  if (tool === "normalize-audio" || tool === "audio-normalize") {
     const buffer = await decodeAudio(file);
     const OfflineCtx = window.OfflineAudioContext;
     let peak = 0;
@@ -1175,7 +1175,7 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
-  if (tool === "stereo-to-mono") {
+  if (tool === "stereo-to-mono" || tool === "audio-mono") {
     const buffer = await decodeAudio(file);
     const len = buffer.length;
     const dst = new Float32Array(len);
@@ -1231,7 +1231,7 @@ export async function runProcessor(tool: string, files: File[], opts: Record<str
   if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
   if (tool === "zip-extract") return processZip(tool, files, opts);
   if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
-  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "audio-volume" || tool === "normalize-audio" || tool === "stereo-to-mono") return processMedia(tool, files, opts);
+  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "audio-volume" || tool === "normalize-audio" || tool === "audio-normalize" || tool === "stereo-to-mono" || tool === "audio-mono") return processMedia(tool, files, opts);
   return processImage(tool, files, opts);
 }
 

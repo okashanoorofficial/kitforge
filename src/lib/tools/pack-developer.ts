@@ -2008,4 +2008,98 @@ export const developerTools: Tool[] = [
       try { return decodeURIComponent(t); } catch { return "That string is not valid percent-encoding."; }
     },
   }),
+
+
+  textTool("ascii-converter", "ASCII Converter", "developer", {
+    tagline: "Text to ASCII codes and back.",
+    summary: "Convert text to ASCII/Unicode code points or decode codes back to text.",
+    keywords: ["ascii", "ascii converter", "text to ascii", "char code"],
+    worksWith: ["text", "code"],
+    options: [sel("mode", "Mode", "encode", [["encode", "Text → codes"], ["decode", "Codes → text"]])],
+    run: (s, o) => {
+      const t = String(s ?? "");
+      if (o.mode === "decode") {
+        const nums = t.match(/-?\d+/g) || [];
+        return nums.map((n) => String.fromCodePoint(Number(n))).join("");
+      }
+      return [...t].map((c) => c.codePointAt(0)).join(" ");
+    },
+  }),
+
+  genTool("base32-encoder", "Base32 Encoder", "developer", {
+    tagline: "Encode and decode Base32.",
+    summary: "Convert text to Base32 (RFC 4648) or decode Base32 back to text.",
+    keywords: ["base32", "base32 encode", "base32 decode"],
+    worksWith: ["text", "code"],
+    options: [txt("text", "Text", "hello"), sel("mode", "Mode", "encode", [["encode", "Encode"], ["decode", "Decode"]])],
+    generate: (o) => {
+      const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      const t = String(o.text ?? "");
+      if (o.mode === "decode") {
+        const clean = t.toUpperCase().replace(/[^A-Z2-7]/g, "");
+        let bits = 0, val = 0, out = "";
+        for (const c of clean) { val = (val << 5) | alpha.indexOf(c); bits += 5; if (bits >= 8) { out += String.fromCharCode((val >> (bits - 8)) & 255); bits -= 8; } }
+        return out;
+      }
+      const bytes = Array.from(new TextEncoder().encode(t));
+      let bits = 0, val = 0, out = "";
+      for (const b of bytes) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += alpha[(val >> (bits - 5)) & 31]; bits -= 5; } }
+      if (bits > 0) out += alpha[(val << (5 - bits)) & 31];
+      while (out.length % 8 !== 0) out += "=";
+      return out;
+    },
+  }),
+
+  genTool("number-base-converter", "Number Base Converter", "developer", {
+    tagline: "Convert numbers between bases.",
+    summary: "Convert a number between binary, octal, decimal and hex (bases 2-36).",
+    keywords: ["number base", "base converter", "binary", "hex", "octal", "decimal"],
+    worksWith: ["text", "code"],
+    options: [txt("value", "Value", "255"), num("from", "From base", 10, { min: 2, max: 36 }), num("to", "To base", 16, { min: 2, max: 36 })],
+    generate: (o) => {
+      const v = String(o.value ?? "").trim();
+      const from = Math.max(2, Math.min(36, Number(o.from) || 10));
+      const to = Math.max(2, Math.min(36, Number(o.to) || 16));
+      const n = parseInt(v, from);
+      if (Number.isNaN(n)) return "Invalid number for that base.";
+      return n.toString(to).toUpperCase();
+    },
+  }),
+
+  textTool("whitespace-visualizer", "Whitespace Visualizer", "developer", {
+    tagline: "See spaces, tabs and newlines.",
+    summary: "Make invisible whitespace characters visible with symbols.",
+    keywords: ["whitespace", "show spaces", "tabs", "newlines", "invisible characters"],
+    worksWith: ["text", "code"],
+    run: (s) => String(s ?? "").replace(/\t/g, "→\t").replace(/ /g, "·").replace(/\n/g, "↵\n"),
+  }),
+
+  textTool("regex-match-extractor", "Regex Match Extractor", "developer", {
+    tagline: "Pull every match from text.",
+    summary: "Extract all regex matches from text, one per line.",
+    keywords: ["regex extract", "regex matches", "extract matches", "regex"],
+    worksWith: ["text", "code"],
+    options: [txt("pattern", "Pattern", "\\b\\w+@\\w+\\.\\w+\\b"), txt("flags", "Flags", "g")],
+    run: (s, o) => {
+      try {
+        const re = new RegExp(String(o.pattern || "."), String(o.flags || "g"));
+        const matches = String(s ?? "").match(re);
+        return matches ? matches.join("\n") : "No matches.";
+      } catch (e) { return "Invalid regex: " + (e as Error).message; }
+    },
+  }),
+
+  textTool("regex-splitter", "Regex Splitter", "developer", {
+    tagline: "Split text by a regex pattern.",
+    summary: "Split text into parts using a regular expression delimiter.",
+    keywords: ["regex split", "split text", "regex", "delimiter"],
+    worksWith: ["text", "code"],
+    options: [txt("pattern", "Pattern", "\\s+"), txt("flags", "Flags", "g")],
+    run: (s, o) => {
+      try {
+        const re = new RegExp(String(o.pattern || "\\s+"), String(o.flags || "g"));
+        return String(s ?? "").split(re).join("\n");
+      } catch (e) { return "Invalid regex: " + (e as Error).message; }
+    },
+  }),
 ];

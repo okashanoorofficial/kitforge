@@ -1108,4 +1108,75 @@ export const textTools: Tool[] = [
       return out.join("");
     },
   }),
+
+
+  textTool("trim-whitespace", "Trim Whitespace", "text", {
+    tagline: "Strip extra spaces and blank lines.",
+    summary: "Trim leading and trailing whitespace from every line, and collapse runs of blank lines.",
+    keywords: ["trim whitespace", "strip spaces", "clean spaces", "whitespace", "trim"],
+    worksWith: ["text"],
+    options: [chk("lines", "Trim each line", true), chk("collapse", "Collapse blank lines", true)],
+    run: (s, o) => {
+      let out = String(s ?? "");
+      if (o.lines) out = out.split("\n").map((l) => l.trim()).join("\n");
+      if (o.collapse) out = out.replace(/\n{3,}/g, "\n\n");
+      return out.trim();
+    },
+  }),
+
+  textTool("markdown-link-extractor", "Markdown Link Extractor", "text", {
+    tagline: "Pull every link out of Markdown.",
+    summary: "Extract all [text](url) links from a Markdown document as a list.",
+    keywords: ["markdown links", "extract links", "markdown link", "links"],
+    worksWith: ["text", "code"],
+    run: (s) => {
+      const re = /\[([^\]]+)\]\(([^)]+)\)/g;
+      const out: string[] = [];
+      let m: RegExpExecArray | null;
+      const src = String(s ?? "");
+      while ((m = re.exec(src))) out.push(`${m[1]} -> ${m[2]}`);
+      return out.length ? out.join("\n") : "No markdown links found.";
+    },
+  }),
+
+  textTool("repeated-phrase-finder", "Repeated Phrase Finder", "text", {
+    tagline: "Find phrases you keep repeating.",
+    summary: "Spot repeated 2-5 word phrases in a text so you can tighten the writing.",
+    keywords: ["repeated phrase", "repeated words", "writing", "duplicate phrases"],
+    worksWith: ["text"],
+    options: [num("size", "Phrase length (words)", 3, { min: 2, max: 6 }), num("min", "Minimum repeats", 2, { min: 2, max: 10 })],
+    run: (s, o) => {
+      const ws = String(s ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const size = Math.max(2, Math.min(6, Number(o.size) || 3));
+      const min = Math.max(2, Number(o.min) || 2);
+      const counts = new Map<string, number>();
+      for (let i = 0; i <= ws.length - size; i++) {
+        const k = ws.slice(i, i + size).join(" ");
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      }
+      const hits = [...counts.entries()].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1]).slice(0, 30);
+      if (!hits.length) return "No repeated phrases found.";
+      return hits.map(([p, n]) => `${n}x  ${p}`).join("\n");
+    },
+  }),
+
+  textTool("fancy-to-plain-text", "Fancy Text to Plain", "text", {
+    tagline: "Strip decorative Unicode back to plain text.",
+    summary: "Convert fancy Unicode letters (bold, italic, script, circled) back to normal ASCII text.",
+    keywords: ["fancy text", "unicode to plain", "plain text", "normalize text"],
+    worksWith: ["text"],
+    run: (s) => {
+      // NFKD decomposes many styled math letters; also strip combining marks
+      return String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x00-\x7F\u00A0-\u024F]/g, (ch) => {
+        const cp = ch.codePointAt(0) ?? 0;
+        // Mathematical Alphanumeric Symbols block A-Z a-z mapping (simplified)
+        if (cp >= 0x1D400 && cp <= 0x1D419) return String.fromCharCode(65 + (cp - 0x1D400));
+        if (cp >= 0x1D41A && cp <= 0x1D433) return String.fromCharCode(97 + (cp - 0x1D41A));
+        if (cp >= 0x1D434 && cp <= 0x1D44D) return String.fromCharCode(65 + (cp - 0x1D434));
+        if (cp >= 0x1D44E && cp <= 0x1D467) return String.fromCharCode(97 + (cp - 0x1D44E));
+        if (cp >= 0x1D7CE && cp <= 0x1D7D7) return String.fromCharCode(48 + (cp - 0x1D7CE));
+        return ch;
+      });
+    },
+  }),
 ];

@@ -2029,4 +2029,185 @@ export const utilityTools: Tool[] = [
       return `${v} ${String(o.from)} = ${outVal} ${String(o.to)}`;
     },
   }),
+
+
+  genTool("random-color", "Random Color Generator", "utilities", {
+    tagline: "A fresh color on demand.",
+    summary: "Generate random colors as hex, RGB and HSL values.",
+    keywords: ["random color", "color generator", "random hex", "color"],
+    worksWith: ["color", "none"],
+    options: [num("count", "How many", 5, { min: 1, max: 50 })],
+    generate: (o) => {
+      const n = Math.max(1, Math.min(50, Number(o.count) || 5));
+      const out: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const hex = "#" + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0");
+        const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+        out.push(`${hex}  rgb(${r}, ${g}, ${b})`);
+      }
+      return out.join("\n");
+    },
+  }),
+
+  genTool("random-picker", "Random Picker", "utilities", {
+    tagline: "Pick a winner from a list.",
+    summary: "Pick one or more random items from a list you paste in.",
+    keywords: ["random picker", "random choice", "picker", "raffle", "winner"],
+    worksWith: ["text"],
+    options: [txt("items", "Items (one per line or comma separated)", "Alice\nBob\nCharlie\nDina"), num("count", "How many to pick", 1, { min: 1, max: 20 })],
+    generate: (o) => {
+      const items = String(o.items ?? "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      if (!items.length) return "Add some items first.";
+      const n = Math.max(1, Math.min(items.length, Number(o.count) || 1));
+      const pool = [...items];
+      const picks: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        picks.push(pool.splice(idx, 1)[0]);
+      }
+      return picks.join("\n");
+    },
+  }),
+
+  genTool("random-name", "Random Name Generator", "utilities", {
+    tagline: "A name when you need one.",
+    summary: "Generate random first/last name combinations for demos and placeholders.",
+    keywords: ["random name", "name generator", "fake name", "placeholder name"],
+    worksWith: ["text", "none"],
+    options: [num("count", "How many", 5, { min: 1, max: 50 })],
+    generate: (o) => {
+      const first = ["Alex","Sam","Jordan","Taylor","Mina","Omar","Lina","Noor","Zara","Ali","Hassan","Sara","Leo","Maya","Iris","Eli","Nadia","Yusuf","Ava","Kai"];
+      const last = ["Khan","Ali","Noor","Ahmed","Mirza","Shah","Raza","Malik","Hussain","Iqbal","Saeed","Aziz","Karim","Baig","Syed","Qureshi","Butt","Sheikh","Chaudhry","Dar"];
+      const n = Math.max(1, Math.min(50, Number(o.count) || 5));
+      const out: string[] = [];
+      for (let i = 0; i < n; i++) out.push(`${first[Math.floor(Math.random()*first.length)]} ${last[Math.floor(Math.random()*last.length)]}`);
+      return out.join("\n");
+    },
+  }),
+
+  genTool("vat-calculator", "VAT Calculator", "utilities", {
+    tagline: "Add or remove VAT from a price.",
+    summary: "Calculate VAT amount and gross/net price at any rate.",
+    keywords: ["vat", "vat calculator", "tax", "value added tax"],
+    worksWith: ["text"],
+    options: [num("amount", "Amount", 100, { min: 0 }), num("rate", "VAT rate (%)", 20, { min: 0, max: 100 }), sel("mode", "Mode", "add", [["add", "Add VAT (net → gross)"], ["remove", "Remove VAT (gross → net)"]])],
+    generate: (o) => {
+      const amount = Number(o.amount) || 0;
+      const rate = Number(o.rate) || 0;
+      if (o.mode === "remove") {
+        const net = amount / (1 + rate / 100);
+        const vat = amount - net;
+        return [`Gross          ${amount.toFixed(2)}`, `VAT (${rate}%)    ${vat.toFixed(2)}`, `Net            ${net.toFixed(2)}`].join("\n");
+      }
+      const vat = amount * (rate / 100);
+      return [`Net            ${amount.toFixed(2)}`, `VAT (${rate}%)    ${vat.toFixed(2)}`, `Gross          ${(amount + vat).toFixed(2)}`].join("\n");
+    },
+  }),
+
+  genTool("unit-price-calculator", "Unit Price Calculator", "utilities", {
+    tagline: "Which pack is actually cheaper?",
+    summary: "Compare products by price per unit to find the best value.",
+    keywords: ["unit price", "price per unit", "compare price", "value"],
+    worksWith: ["text"],
+    options: [num("priceA", "Price A", 5, { min: 0 }), num("qtyA", "Quantity A", 500, { min: 0.001 }), num("priceB", "Price B", 8, { min: 0 }), num("qtyB", "Quantity B", 1000, { min: 0.001 })],
+    generate: (o) => {
+      const a = Number(o.priceA) / Number(o.qtyA);
+      const b = Number(o.priceB) / Number(o.qtyB);
+      const better = a < b ? "A" : b < a ? "B" : "Tie";
+      return [`A: ${a.toFixed(6)} per unit`, `B: ${b.toFixed(6)} per unit`, `Better value: ${better}`].join("\n");
+    },
+  }),
+
+  genTool("salary-calculator", "Salary Calculator", "utilities", {
+    tagline: "Break a salary into pay periods.",
+    summary: "Convert annual salary to monthly, weekly, daily and hourly amounts.",
+    keywords: ["salary calculator", "salary", "pay", "annual to monthly", "hourly"],
+    worksWith: ["text"],
+    options: [num("annual", "Annual salary", 60000, { min: 0 }), num("hours", "Hours per week", 40, { min: 1, max: 168 })],
+    generate: (o) => {
+      const a = Number(o.annual) || 0;
+      const h = Number(o.hours) || 40;
+      return [
+        `Annual         ${a.toFixed(2)}`,
+        `Monthly        ${(a / 12).toFixed(2)}`,
+        `Weekly         ${(a / 52).toFixed(2)}`,
+        `Daily (5d)     ${(a / 260).toFixed(2)}`,
+        `Hourly         ${(a / 52 / h).toFixed(2)}`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("electricity-cost-calculator", "Electricity Cost Calculator", "utilities", {
+    tagline: "What does that appliance cost to run?",
+    summary: "Estimate electricity cost from wattage, hours of use and your rate.",
+    keywords: ["electricity cost", "power cost", "kwh", "energy calculator"],
+    worksWith: ["text"],
+    options: [num("watts", "Power (watts)", 1000, { min: 0 }), num("hours", "Hours per day", 2, { min: 0, max: 24 }), num("rate", "Rate per kWh", 0.15, { min: 0 }), num("days", "Days", 30, { min: 1, max: 365 })],
+    generate: (o) => {
+      const kwh = (Number(o.watts) / 1000) * Number(o.hours) * Number(o.days);
+      const cost = kwh * Number(o.rate);
+      return [`Energy         ${kwh.toFixed(2)} kWh`, `Cost           ${cost.toFixed(2)}`].join("\n");
+    },
+  }),
+
+  genTool("fuel-cost-calculator", "Fuel Cost Calculator", "utilities", {
+    tagline: "Trip fuel cost in seconds.",
+    summary: "Estimate fuel needed and cost for a trip from distance, efficiency and price.",
+    keywords: ["fuel cost", "fuel calculator", "trip cost", "gas cost", "mileage"],
+    worksWith: ["text"],
+    options: [num("distance", "Distance (km)", 100, { min: 0 }), num("efficiency", "Efficiency (km per litre)", 15, { min: 0.1 }), num("price", "Price per litre", 1.5, { min: 0 })],
+    generate: (o) => {
+      const fuel = Number(o.distance) / Number(o.efficiency);
+      const cost = fuel * Number(o.price);
+      return [`Fuel needed    ${fuel.toFixed(2)} L`, `Cost           ${cost.toFixed(2)}`].join("\n");
+    },
+  }),
+
+  genTool("add-days-to-date", "Add Days to Date", "utilities", {
+    tagline: "Move a date forward or back.",
+    summary: "Add or subtract days from a date and get the result.",
+    keywords: ["add days", "date calculator", "days from now", "date add"],
+    worksWith: ["text"],
+    options: [txt("date", "Start date (YYYY-MM-DD)", "2026-12-08"), num("days", "Days to add (negative to subtract)", 30)],
+    generate: (o) => {
+      const d = new Date(String(o.date) + "T00:00:00Z");
+      if (isNaN(d.getTime())) return "Invalid date. Use YYYY-MM-DD.";
+      d.setUTCDate(d.getUTCDate() + Number(o.days || 0));
+      return d.toISOString().slice(0, 10);
+    },
+  }),
+
+  genTool("duration-calculator", "Duration Calculator", "utilities", {
+    tagline: "Time between two dates.",
+    summary: "Calculate the duration between two dates in days, hours and minutes.",
+    keywords: ["duration", "time between", "date difference", "days between"],
+    worksWith: ["text"],
+    options: [txt("from", "From (YYYY-MM-DD)", "2026-01-01"), txt("to", "To (YYYY-MM-DD)", "2026-12-08")],
+    generate: (o) => {
+      const a = new Date(String(o.from) + "T00:00:00Z");
+      const b = new Date(String(o.to) + "T00:00:00Z");
+      if (isNaN(a.getTime()) || isNaN(b.getTime())) return "Invalid date. Use YYYY-MM-DD.";
+      const ms = Math.abs(b.getTime() - a.getTime());
+      const days = Math.floor(ms / 86400000);
+      const hours = Math.floor(ms / 3600000);
+      const mins = Math.floor(ms / 60000);
+      return [`Days           ${days}`, `Hours          ${hours}`, `Minutes        ${mins}`].join("\n");
+    },
+  }),
+
+  genTool("resolution-calculator", "Resolution Calculator", "utilities", {
+    tagline: "Pixels, aspect ratio, megapixels.",
+    summary: "Work out aspect ratio and megapixels from width and height.",
+    keywords: ["resolution", "aspect ratio", "megapixels", "screen size"],
+    worksWith: ["text"],
+    options: [num("width", "Width (px)", 1920, { min: 1 }), num("height", "Height (px)", 1080, { min: 1 })],
+    generate: (o) => {
+      const w = Number(o.width) || 1;
+      const h = Number(o.height) || 1;
+      const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+      const g = gcd(w, h);
+      const mp = (w * h) / 1_000_000;
+      return [`Resolution     ${w} × ${h}`, `Aspect ratio   ${w / g}:${h / g}`, `Megapixels     ${mp.toFixed(2)} MP`, `Total pixels   ${(w * h).toLocaleString()}`].join("\n");
+    },
+  }),
 ];

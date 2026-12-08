@@ -1112,6 +1112,45 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
+  if (tool === "audio-reverse") {
+    const buffer = await decodeAudio(file);
+    const len = buffer.length;
+    const chans: Float32Array[] = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const src = buffer.getChannelData(c);
+      const dst = new Float32Array(len);
+      for (let i = 0; i < len; i++) dst[i] = src[len - 1 - i];
+      chans.push(dst);
+    }
+    const out = new AudioBuffer({ numberOfChannels: buffer.numberOfChannels, length: len, sampleRate: buffer.sampleRate });
+    for (let c = 0; c < buffer.numberOfChannels; c++) out.getChannelData(c).set(chans[c]);
+    const blob = encodeWav(out, 0, 0);
+    return {
+      files: [{ name: `${baseName(file.name)}-reversed.wav`, blob }],
+      info: [{ label: "Reversed", value: `Original ${fmtDuration(buffer.duration)} -> Reversed ${fmtDuration(out.duration)}` }],
+    };
+  }
+
+  if (tool === "audio-volume") {
+    const buffer = await decodeAudio(file);
+    const gain = Math.max(0, Math.min(2, Number(o.volume ?? 1)));
+    const OfflineCtx = window.OfflineAudioContext;
+    const offline = new OfflineCtx(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    const g = offline.createGain();
+    g.gain.value = gain;
+    source.connect(g);
+    g.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    const blob = encodeWav(rendered, 0, 0);
+    return {
+      files: [{ name: `${baseName(file.name)}-${gain}x.wav`, blob }],
+      info: [{ label: "Volume", value: `${gain}x ${fmtDuration(buffer.duration)} -> ${fmtDuration(rendered.duration)}` }],
+    };
+  }
+
   // audio-waveform
   const buffer = await decodeAudio(file);
   const width = Math.max(200, Math.min(4000, Number(o.width ?? 1200)));
@@ -1153,7 +1192,7 @@ export async function runProcessor(tool: string, files: File[], opts: Record<str
   if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
   if (tool === "zip-extract") return processZip(tool, files, opts);
   if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
-  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed") return processMedia(tool, files, opts);
+  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "audio-volume") return processMedia(tool, files, opts);
   return processImage(tool, files, opts);
 }
 

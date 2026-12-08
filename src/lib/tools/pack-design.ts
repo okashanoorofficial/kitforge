@@ -596,4 +596,54 @@ export const designTools: Tool[] = [
       return `@keyframes kf {\n${body}\n}\n\n${usage}`;
     },
   }),
+
+  genTool("font-pairing", "Font Pairing Generator", "design", {
+    tagline: "Elegant font families for headings and body.",
+    summary: "Pick a display + body pairing from curated font stacks and copy the CSS variables.",
+    keywords: ["font pairing", "font family", "typography", "font stack"],
+    worksWith: ["code", "color", "none"],
+    options: [sel("heading", "Heading font", "display", [["display", "Fraunces / Playfair"], ["sans", "Inter Tight / Space Grotesk"], ["mono", "JetBrains Mono / IBM Sans"]]), sel("body", "Body font", "sans", [["sans", "Inter Tight / Space Grotesk"], ["serif", "Source Serif"], ["mono", "JetBrains Mono / IBM Sans"]])],
+    generate: (o) => {
+      const heading = o.heading === "display" ? "Fraunces, Georgia, serif" : o.heading === "mono" ? "JetBrains Mono, ui-monospace, monospace" : "Inter Tight, system-ui, sans-serif";
+      const body = o.body === "serif" ? "Source Serif, Georgia, serif" : o.body === "mono" ? "JetBrains Mono, ui-monospace, monospace" : "Inter Tight, system-ui, sans-serif";
+      return [
+        `:root {`,
+        `  --font-heading: ${heading};`,
+        `  --font-body: ${body};`,
+        `}`,
+        ``,
+        `h1, h2, h3 { font-family: var(--font-heading); }`,
+        `body { font-family: var(--font-body); }`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("neo-brutalism-generator", "Neo-Brutalism Generator", "design", {
+    tagline: "Hard-edged brutalist CSS components.",
+    summary: "Generate neo-brutalism style cards, buttons and badges with hard borders, offset shadows and raw colours.",
+    keywords: ["neo brutalism", "brutalist", "css design", "neo-brutalism", "brutalism"],
+    worksWith: ["code", "color", "none"],
+    options: [colorOpt("bg", "Background", "#ffffff"), colorOpt("fg", "Foreground", "#111111"), num("radius", "Radius", 0, { min: 0, max: 24 })],
+    generate: (o) => {
+      const c = (x: string) => x;
+      return [
+        `.neo-card {`,
+        `  background: ${c(o.bg)};`,
+        `  color: ${c(o.fg)};`,
+        `  border: 3px solid ${c(o.fg)};`,
+        `  border-radius: ${o.radius}px;`,
+        `  box-shadow: 8px 8px 0 ${c(o.fg)};`,
+        `}`,
+        ``,
+        `.neo-btn {`,
+        `  background: ${c(o.fg)};`,
+        `  color: ${c(o.bg)};`,
+        `  border: 3px solid ${c(o.fg)};`,
+        `  border-radius: ${o.radius}px;`,
+        `  box-shadow: 6px 6px 0 ${o.fg};`,
+        `  font-weight: 900;`,
+        `}`,
+      ].join("\n");
+    },
+  }),
 ];

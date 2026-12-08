@@ -1685,4 +1685,21 @@ export const developerTools: Tool[] = [
       return out.join("\n");
     },
   }),
+
+  genTool("unix-timestamp", "Unix Timestamp Converter", "developer", {
+    tagline: "Unix seconds to human date, instantly.",
+    summary: "Convert Unix timestamps (seconds or milliseconds) into readable dates and back.",
+    keywords: ["unix timestamp", "epoch time", "timestamp converter", "unix time"],
+    worksWith: ["code", "none"],
+    options: [num("ts", "Timestamp", 1760000000, { min: 0 }), sel("mode", "Convert", "toDate", [["toDate", "Unix → Date"], ["toUnix", "Date → Unix"]])],
+    generate: (o) => {
+      const ts = Number(o.ts) || 0;
+      if (o.mode === "toUnix") {
+        const d = new Date(ts * 1000);
+        return `${Math.floor(d.getTime() / 1000)}`;
+      }
+      const d = new Date(ts < 1e12 ? ts * 1000 : ts);
+      return `${d.toISOString()}`;
+    },
+  }),
 ];

@@ -94,4 +94,24 @@ export const mediaTools: Tool[] = [
     [num("rate", "Speed", 1.25, { min: 0.25, max: 4, step: 0.05 })],
     { output: "file", keywords: ["audio speed", "change audio speed", "slow down audio", "sped up audio"] },
   ),
+
+  media(
+    "audio-reverse",
+    "Audio Reverser",
+    "Reverse an audio file sample by sample.",
+    "Reverse the audio in a file sample by sample and save it as WAV — the exact opposite of playback.",
+    ["audio"],
+    [],
+    { output: "file", keywords: ["audio reverse", "reverse audio", "backwards audio", "invert audio"] },
+  ),
+
+  media(
+    "audio-volume",
+    "Audio Volume Changer",
+    "Lower or boost the volume of an audio file.",
+    "Scale the volume of an audio file by a multiplier from 0 to 2 and save it as WAV.",
+    ["audio"],
+    [num("volume", "Volume", 0.8, { min: 0, max: 2, step: 0.05 })],
+    { output: "file", keywords: ["audio volume", "change volume", "audio gain", "audio quieter", "audio louder"] },
+  ),
 ];

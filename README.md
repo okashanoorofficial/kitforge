@@ -4,7 +4,7 @@ A toolbox for everyday file work — images, PDFs, data, code, text and more —
 entirely in your browser. Open a file, do the job, close the tab. Nothing is uploaded, nothing needs
 an account, and there are no ads or watermarks.
 
-There are 418 tools across 12 categories:
+There are 424 tools across 12 categories:
 
 - **Images** — compress, convert, resize, crop, rotate, filters, watermark, favicons
 - **PDF** — merge, split, rotate, reorder, page numbers, watermark, images to PDF

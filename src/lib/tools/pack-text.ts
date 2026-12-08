@@ -954,4 +954,26 @@ export const textTools: Tool[] = [
       return out.join("");
     },
   }),
+
+  textTool("duplicate-word-finder", "Duplicate Word Finder", "text", {
+    tagline: "Words that show up more than once.",
+    summary: "List every word in a text that repeats, with how many times it appears.",
+    keywords: ["duplicate words", "repeated words", "word frequency", "word count"],
+    worksWith: ["text"],
+    options: [num("limit", "Max words to list", 20, { min: 1, max: 100 })],
+    run: (s, o) => {
+      const freq = new Map<string, number>();
+      for (const w of words(s)) {
+        const k = w.toLowerCase();
+        freq.set(k, (freq.get(k) ?? 0) + 1);
+      }
+      const dupes = [...freq.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
+      const shown = dupes.slice(0, Number(o.limit) || 20);
+      if (!shown.length) return "No repeated words found.";
+      return [
+        `${shown.length} repeated word${shown.length === 1 ? "" : "s"}:`,
+        ...shown.map(([w, n]) => `  ${w}  ×${n}`),
+      ].join("\n");
+    },
+  }),
 ];

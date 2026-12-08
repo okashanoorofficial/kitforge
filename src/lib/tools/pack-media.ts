@@ -84,4 +84,14 @@ export const mediaTools: Tool[] = [
     ],
     { output: "file", keywords: ["waveform", "audio waveform image", "sound wave picture"] },
   ),
+
+  media(
+    "audio-speed",
+    "Audio Speed Changer",
+    "Faster or slower audio, saved as WAV.",
+    "Change the speed of an audio file (0.25× to 4×) in the browser and download the result as WAV. Pitch follows the speed, like a tape deck.",
+    ["audio"],
+    [num("rate", "Speed", 1.25, { min: 0.25, max: 4, step: 0.05 })],
+    { output: "file", keywords: ["audio speed", "change audio speed", "slow down audio", "sped up audio"] },
+  ),
 ];

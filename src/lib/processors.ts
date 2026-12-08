@@ -1093,6 +1093,25 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
+  if (tool === "audio-speed") {
+    const buffer = await decodeAudio(file);
+    const rate = Math.max(0.25, Math.min(4, Number(o.rate ?? 1.25)));
+    const OfflineCtx = window.OfflineAudioContext;
+    const length = Math.max(1, Math.floor(buffer.duration / rate) * buffer.sampleRate);
+    const offline = new OfflineCtx(buffer.numberOfChannels, length, buffer.sampleRate);
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    const blob = encodeWav(rendered, 0, 0);
+    return {
+      files: [{ name: `${baseName(file.name)}-${rate}x.wav`, blob }],
+      info: [{ label: "Speed", value: `${rate}× · ${fmtDuration(buffer.duration)} → ${fmtDuration(rendered.duration)}` }],
+    };
+  }
+
   // audio-waveform
   const buffer = await decodeAudio(file);
   const width = Math.max(200, Math.min(4000, Number(o.width ?? 1200)));
@@ -1134,7 +1153,7 @@ export async function runProcessor(tool: string, files: File[], opts: Record<str
   if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
   if (tool === "zip-extract") return processZip(tool, files, opts);
   if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
-  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform") return processMedia(tool, files, opts);
+  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed") return processMedia(tool, files, opts);
   return processImage(tool, files, opts);
 }
 

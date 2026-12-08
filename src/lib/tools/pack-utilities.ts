@@ -1267,4 +1267,46 @@ export const utilityTools: Tool[] = [
       return `Devine ideal weight   ${kg.toFixed(1)} kg\nHealthy range (±10%)  ${(kg * 0.9).toFixed(1)} – ${(kg * 1.1).toFixed(1)} kg\nBMI 21.7 weight       ${bmiWeight.toFixed(1)} kg\n\nThe Devine formula came from drug dosing and is a rough guide, not a health verdict.`;
     },
   }),
+
+  textTool("amortization-calculator", "Amortization Calculator", "utilities", {
+    tagline: "Year-by-year principal vs interest on a loan.", 
+    summary: "Build an amortization schedule for a fixed-rate loan: yearly principal and interest paid, with a running balance.",
+    keywords: ["amortization", "amortization schedule", "loan schedule"],
+    worksWith: ["none"],
+    options: [
+      num("principal", "Loan amount", 250000),
+      num("rate", "Annual rate %", 6.5),
+      num("years", "Term (years)", 30),
+      num("extra", "Extra monthly payment", 0),
+    ],
+    run: (_, o) => {
+      const P = Number(o.principal);
+      const r = Number(o.rate) / 100 / 12;
+      const n = Math.round(Number(o.years)) * 12;
+      const extra = Math.max(0, Number(o.extra ?? 0));
+      if (!(P > 0) || !(n > 0)) return "Enter a loan amount and term.";
+      const base = r === 0 ? P / n : (P * r) / (1 - Math.pow(1 + r, -n));
+      const pay = base + extra;
+      let bal = P;
+      let totalInterest = 0;
+      let months = 0;
+      const rows: string[] = ["Year   Principal paid   Interest paid   Balance"];
+      for (let y = 1; months < n && bal > 0.005 && y <= Math.round(Number(o.years)) + 1; y++) {
+        let yPrin = 0;
+        let yInt = 0;
+        for (let m = 0; m < 12 && bal > 0.005 && months < n; m++) {
+          const interest = bal * r;
+          const prin = Math.min(bal, pay - interest);
+          bal -= prin;
+          yPrin += prin;
+          yInt += interest;
+          totalInterest += interest;
+          months++;
+        }
+        rows.push(`${String(y).padEnd(6)} ${money(yPrin).padStart(15)}  ${money(yInt).padStart(13)}  ${money(Math.max(0, bal))}`);
+        if (months >= n) break;
+      }
+      return `Monthly payment   ${money(base)}${extra ? ` + ${money(extra)} extra = ${money(pay)}` : ""}\nTotal interest    ${money(totalInterest)}\nTotal paid        ${money(P + totalInterest)}\nPaid off in       ${Math.ceil(months / 12)} years (${months} payments)\n\n${rows.join("\n")}`;
+    },
+  }),
 ];

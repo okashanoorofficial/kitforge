@@ -283,3 +283,128 @@ export function toRoman(num: number) {
 }
 
 export const truncate = (s: string, n: number, end = "…") => (s.length <= n ? s : s.slice(0, n).trimEnd() + end);
+
+// Cron ------------------------------------------------------------------------
+export interface CronSpec {
+  seconds: number[] | null;
+  minutes: number[];
+  hours: number[];
+  dom: number[];
+  months: number[];
+  dow: number[];
+  domRestricted: boolean;
+  dowRestricted: boolean;
+}
+
+const CRON_MONTHS: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const CRON_DOW: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+
+function parseCronField(spec: string, min: number, max: number, names?: Record<string, number>): number[] {
+  const value = (tok: string): number => {
+    const t = tok.trim().toLowerCase();
+    const named = names?.[t];
+    if (named !== undefined) return named;
+    const n = Number(t);
+    if (!Number.isInteger(n)) throw new Error(`Invalid cron value "${tok}".`);
+    return n;
+  };
+  const out = new Set<number>();
+  for (const partRaw of spec.split(",")) {
+    const part = partRaw.trim();
+    if (!part) throw new Error(`Empty item in cron field "${spec}".`);
+    const [base, stepStr] = part.split("/");
+    const step = stepStr === undefined ? 1 : Number(stepStr);
+    if (!Number.isInteger(step) || step < 1) throw new Error(`Invalid step in "${part}".`);
+    let lo: number;
+    let hi: number;
+    if (base.trim() === "*") {
+      lo = min;
+      hi = max;
+    } else if (base.includes("-")) {
+      const [a, b] = base.split("-").map((x) => value(x));
+      lo = a;
+      hi = b;
+      if (lo > hi) throw new Error(`Range start is after range end in "${part}".`);
+    } else {
+      lo = value(base);
+      hi = stepStr === undefined ? lo : max;
+    }
+    if (lo < min || hi > max) throw new Error(`Value out of range (${min}–${max}) in "${part}".`);
+    for (let v = lo; v <= hi; v += step) out.add(v);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+export function parseCron(exprRaw: string): CronSpec {
+  const expr = exprRaw.trim().replace(/\s+/g, " ");
+  const fields = expr.split(" ");
+  let seconds: number[] | null = null;
+  let rest: string[];
+  if (fields.length === 6) {
+    seconds = parseCronField(fields[0], 0, 59);
+    rest = fields.slice(1);
+  } else if (fields.length === 5) {
+    rest = fields;
+  } else {
+    throw new Error("A cron expression has 5 fields (or 6 with seconds): minute hour day-of-month month day-of-week.");
+  }
+  const [minuteS, hourS, domS, monthS, dowS] = rest;
+  const dow = parseCronField(dowS, 0, 7, CRON_DOW).map((d) => (d === 7 ? 0 : d));
+  const uniqueDow = [...new Set(dow)].sort((a, b) => a - b);
+  return {
+    seconds,
+    minutes: parseCronField(minuteS, 0, 59),
+    hours: parseCronField(hourS, 0, 23),
+    dom: parseCronField(domS, 1, 31),
+    months: parseCronField(monthS, 1, 12, CRON_MONTHS),
+    dow: uniqueDow,
+    domRestricted: domS !== "*",
+    dowRestricted: dowS !== "*",
+  };
+}
+
+export function nextCronRuns(expr: string, from: Date, count = 5): Date[] {
+  const spec = parseCron(expr);
+  const secs = spec.seconds && spec.seconds.length ? [...spec.seconds].sort((a, b) => a - b) : [0];
+  const crons = {
+    minutes: new Set(spec.minutes),
+    hours: new Set(spec.hours),
+    dom: new Set(spec.dom),
+    months: new Set(spec.months),
+    dow: new Set(spec.dow),
+  };
+  const matchesDay = (d: Date) => {
+    const domOk = crons.dom.has(d.getDate());
+    const dowOk = crons.dow.has(d.getDay());
+    if (spec.domRestricted && spec.dowRestricted) return domOk || dowOk;
+    if (spec.domRestricted) return domOk;
+    if (spec.dowRestricted) return dowOk;
+    return true;
+  };
+  const results: Date[] = [];
+  const cursor = new Date(from.getTime());
+  cursor.setSeconds(0, 0);
+  const maxMinutes = 600000; // ~417 days of searching
+  for (let i = 0; i < maxMinutes && results.length < count; i++) {
+    const minuteOk =
+      crons.minutes.has(cursor.getMinutes()) &&
+      crons.hours.has(cursor.getHours()) &&
+      crons.months.has(cursor.getMonth() + 1) &&
+      matchesDay(cursor);
+    if (minuteOk) {
+      for (const s of secs) {
+        const cand = new Date(cursor.getTime());
+        cand.setSeconds(s, 0);
+        if (cand.getTime() > from.getTime()) {
+          results.push(cand);
+          if (results.length >= count) break;
+        }
+      }
+    }
+    cursor.setTime(cursor.getTime() + 60000);
+  }
+  return results;
+}

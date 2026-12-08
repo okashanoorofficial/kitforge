@@ -1,15 +1,55 @@
 import yaml from "js-yaml";
 import Papa from "papaparse";
-import { chk, num, sel, textTool, txt, genTool } from "./helpers";
+import { area, chk, num, sel, textTool, txt, genTool } from "./helpers";
 import type { Tool } from "./types";
 import {
   utf8b64, b64decode, toHex, fromHex, toBinary, fromBinary, toUnicodeEscapes,
-  fromUnicodeEscapes, escapeHtml, unescapeHtml, bytes,
+  fromUnicodeEscapes, escapeHtml, unescapeHtml, bytes, lines, parseCron, nextCronRuns,
 } from "./str";
 
 const safe = (fn: () => string) => {
   try { return fn(); } catch (e) { return "Error: " + (e as Error).message; }
 };
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const b32encode = (s: string): string => {
+  const bytesArr = new TextEncoder().encode(s);
+  let out = "";
+  for (let i = 0; i < bytesArr.length; i += 5) {
+    const chunk = bytesArr.slice(i, i + 5);
+    let bits = 0;
+    let value = 0;
+    for (const b of chunk) {
+      value = (value << 8) | b;
+      bits += 8;
+    }
+    value <<= 40 - bits;
+    const chars = Math.ceil((chunk.length * 8) / 5);
+    for (let j = 0; j < 8; j++) {
+      if (j < chars) out += B32[(value >>> (35 - j * 5)) & 31];
+      else out += "=";
+    }
+  }
+  return out;
+};
+const b32decode = (s: string): string => {
+  const clean = s.toUpperCase().replace(/=+$/, "").replace(/\s+/g, "");
+  let value = 0;
+  let bits = 0;
+  const out: number[] = [];
+  for (const ch of clean) {
+    const idx = B32.indexOf(ch);
+    if (idx < 0) throw new Error(`Invalid Base32 character "${ch}".`);
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 0xff);
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(out));
+};
+const b64urlEncode = (s: string) => utf8b64(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 export const developerTools: Tool[] = [
   textTool("json-formatter", "JSON Formatter", "developer", {
@@ -453,6 +493,860 @@ export const developerTools: Tool[] = [
       const q = String(o.code ?? "").trim().toLowerCase();
       const hits = map.filter(([c, n, d]) => !q || String(c).includes(q) || n.toLowerCase().includes(q) || d.toLowerCase().includes(q));
       return hits.length ? hits.map(([c, n, d]) => `${c} ${n}\n   ${d}`).join("\n\n") : "No matching status code.";
+    },
+  }),
+
+  textTool("regex-tester", "Regex Tester", "developer", {
+    tagline: "Test a pattern against text and see every match.",
+    summary: "Test regular expressions live: see each match with its index and capture groups, and preview a replacement.",
+    keywords: ["regex tester", "regular expression", "regex pattern"],
+    worksWith: ["text", "code"],
+    options: [
+      txt("pattern", "Pattern", ""),
+      sel("flags", "Flags", "g", [["g", "g — global"], ["gi", "gi — global, ignore case"], ["gim", "gim — global, case, multiline"], ["i", "i — ignore case"], ["gm", "gm — global, multiline"], ["s", "s — dotAll"]]),
+      txt("replacement", "Replace matches with (optional)", ""),
+    ],
+    placeholder: "The text to test your pattern against…",
+    run: (s, o) => safe(() => {
+      const pattern = String(o.pattern ?? "");
+      if (!pattern) return "Enter a pattern first.";
+      const flags = String(o.flags || "g");
+      const effFlags = flags.includes("g") ? flags : flags + "g";
+      const re = new RegExp(pattern, effFlags);
+      const matches = [...s.matchAll(re)];
+      const linesOut: string[] = [`${matches.length} match${matches.length === 1 ? "" : "es"} · flags: ${effFlags}`];
+      matches.slice(0, 200).forEach((m, i) => {
+        linesOut.push(`\n#${i + 1}  index ${m.index}  ${JSON.stringify(m[0])}`);
+        const groups = m.slice(1).filter((g) => g !== undefined);
+        if (groups.length) linesOut.push(`    groups: ${groups.map((g, gi) => `${gi + 1}=${JSON.stringify(g)}`).join("  ")}`);
+        if (m.groups && Object.keys(m.groups).length) linesOut.push(`    named: ${Object.entries(m.groups).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("  ")}`);
+      });
+      if (matches.length > 200) linesOut.push(`\n… and ${matches.length - 200} more (showing first 200).`);
+      const rep = String(o.replacement ?? "");
+      if (rep) linesOut.push(`\nReplaced:\n${s.replace(new RegExp(pattern, effFlags), rep)}`);
+      return linesOut.join("\n");
+    }),
+  }),
+
+  textTool("regex-escape", "Regex Escape", "developer", {
+    tagline: "Escape a string so regex treats it literally.",
+    summary: "Escape special regex characters in a string so a pattern matches it exactly, character for character.",
+    keywords: ["escape regex", "regex escape", "literal string"],
+    worksWith: ["text", "code"],
+    run: (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  }),
+
+  textTool("cron-parser", "Cron Parser", "developer", {
+    tagline: "Decode a cron expression and preview its next runs.",
+    summary: "Explain a cron expression field by field and list the next five times it will run.",
+    keywords: ["cron parser", "cron expression", "crontab"],
+    worksWith: ["code", "text"],
+    placeholder: "*/15 9-17 * * 1-5",
+    run: (s) => safe(() => {
+      const expr = s.trim().split("\n")[0];
+      const spec = parseCron(expr);
+      const monthNames = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const dowNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const describe = (label: string, vals: number[], range: number, names?: string[], everyWord = ""): string => {
+        const disp = vals.map((v) => names?.[v] ?? String(v)).join(", ");
+        if (vals.length === range) return `${label.padEnd(12)} every ${everyWord || label.toLowerCase()}`;
+        const step = vals.length > 1 ? vals[1] - vals[0] : 0;
+        const isStep = step > 1 && vals.every((v, i) => i === 0 || v - vals[i - 1] === step);
+        if (isStep) return `${label.padEnd(12)} every ${step} (${disp})`;
+        return `${label.padEnd(12)} ${disp}`;
+      };
+      const out: string[] = [];
+      if (spec.seconds) out.push(describe("Second", spec.seconds, 60, undefined, "second"));
+      out.push(describe("Minute", spec.minutes, 60, undefined, "minute"));
+      out.push(describe("Hour", spec.hours, 24, undefined, "hour"));
+      out.push(describe("Day", spec.dom, 31, undefined, "day of month"));
+      out.push(describe("Month", spec.months, 12, monthNames, "month"));
+      out.push(describe("Weekday", spec.dow, 7, dowNames, "weekday"));
+      if (spec.domRestricted && spec.dowRestricted) out.push("\nNote: day-of-month and day-of-week are both set, so a run happens when either matches (standard cron behaviour).");
+      const runs = nextCronRuns(expr, new Date(), 5);
+      out.push("\nNext runs:");
+      if (!runs.length) out.push("  (none found in the next ~400 days)");
+      runs.forEach((d, i) => out.push(`  ${i + 1}. ${d.toLocaleString()}`));
+      return out.join("\n");
+    }),
+  }),
+
+  textTool("timestamp-converter", "Timestamp Converter", "developer", {
+    tagline: "Unix seconds to dates, and dates back to Unix time.",
+    summary: "Convert Unix timestamps to readable dates (auto-detecting seconds vs milliseconds) and date strings back to timestamps.",
+    keywords: ["unix timestamp", "epoch converter", "timestamp to date"],
+    worksWith: ["code", "text"],
+    options: [sel("mode", "Direction", "toDate", [["toDate", "Timestamp → Date"], ["toTimestamp", "Date → Timestamp"]])],
+    placeholder: "1735689600",
+    run: (s, o) => safe(() => {
+      const rel = (msDiff: number) => {
+        const abs = Math.abs(msDiff);
+        const units: [number, string][] = [[1000, "millisecond"], [60, "second"], [60, "minute"], [24, "hour"], [7, "day"], [4.345, "week"], [12, "month"], [Infinity, "year"]];
+        let v = abs / 1000;
+        let unit = "second";
+        for (const [div, name] of units) {
+          if (v < div) { unit = name; break; }
+          v /= div;
+          unit = name;
+        }
+        const text = `${Math.round(v)} ${unit}${Math.round(v) === 1 ? "" : "s"}`;
+        return msDiff >= 0 ? `in ${text}` : `${text} ago`;
+      };
+      return lines(s)
+        .filter((l) => l.trim())
+        .map((l) => {
+          const t = l.trim();
+          if (o.mode === "toTimestamp") {
+            const d = new Date(t);
+            if (isNaN(d.getTime())) return `${t}  →  not a recognisable date`;
+            return `${t}\n  seconds: ${Math.floor(d.getTime() / 1000)}   milliseconds: ${d.getTime()}   (${rel(d.getTime() - Date.now())})`;
+          }
+          const n = Number(t.replace(/,/g, ""));
+          if (!Number.isFinite(n)) return `${t}  →  not a number`;
+          const ms = Math.abs(n) >= 1e12 ? n : n * 1000;
+          const d = new Date(ms);
+          return `${t}\n  ISO:       ${d.toISOString()}\n  Local:     ${d.toLocaleString()}\n  UTC:       ${d.toUTCString()}\n  Relative:  ${rel(ms - Date.now())}`;
+        })
+        .join("\n\n");
+    }),
+  }),
+
+  genTool("current-timestamp", "Current Timestamp", "developer", {
+    tagline: "Right now, in Unix time and every useful format.",
+    summary: "Get the current Unix timestamp in seconds and milliseconds, with ISO, UTC and local date strings.",
+    keywords: ["current timestamp", "unix time now", "epoch now"],
+    worksWith: ["code", "none"],
+    generate: () => {
+      const now = new Date();
+      return [
+        `Unix seconds      ${Math.floor(now.getTime() / 1000)}`,
+        `Unix milliseconds ${now.getTime()}`,
+        `ISO 8601          ${now.toISOString()}`,
+        `UTC               ${now.toUTCString()}`,
+        `Local time        ${now.toLocaleString()}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("ip-analyzer", "IP Address Analyzer", "developer", {
+    tagline: "Validate IPv4/IPv6 and see the address class.",
+    summary: "Analyse IPv4 and IPv6 addresses: validity, private/public class, and useful alternate forms.",
+    keywords: ["ip address", "ipv4", "ipv6", "ip checker"],
+    worksWith: ["text", "code"],
+    run: (s) => safe(() => {
+      const analyseV4 = (ip: string) => {
+        const parts = ip.split(".");
+        if (parts.length !== 4 || parts.some((p) => !/^\d+$/.test(p) || Number(p) > 255)) return null;
+        const [a, b] = parts.map(Number);
+        let cls = "Public";
+        if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) cls = `Private (${ip.startsWith("10.") ? "10.0.0.0/8" : a === 172 ? "172.16.0.0/12" : "192.168.0.0/16"})`;
+        else if (a === 127) cls = "Loopback (127.0.0.0/8)";
+        else if (a === 169 && b === 254) cls = "Link-local (169.254.0.0/16)";
+        else if (a >= 224 && a <= 239) cls = "Multicast (224.0.0.0/4)";
+        else if (a === 0) cls = "Reserved (0.0.0.0/8)";
+        const int = parts.map(Number).reduce((n, p) => n * 256 + p, 0);
+        const binary = parts.map((p) => Number(p).toString(2).padStart(8, "0")).join(".");
+        return `${ip}\n  IPv4 · ${cls}\n  Integer ${int} · Hex 0x${int.toString(16).toUpperCase()}\n  Binary  ${binary}`;
+      };
+      const analyseV6 = (ip: string) => {
+        if (!/^[0-9a-fA-F:]+$/.test(ip) || (ip.match(/::/g) ?? []).length > 1) return null;
+        const groups = ip.replace(/::$/, ":0").replace(/^::/, "0:").split("::")[0].split(":").filter(Boolean);
+        if (ip.includes("::")) {
+          if (groups.length > 7) return null;
+        } else if (groups.length !== 8) return null;
+        if (groups.some((g) => g.length > 4 || !/^[0-9a-fA-F]+$/.test(g))) return null;
+        const first = parseInt((groups[0] ?? "0"), 16);
+        let cls = "Global unicast (2000::/3)";
+        if (ip === "::1") cls = "Loopback (::1)";
+        else if ((first >= 0xfe80 && first <= 0xfebf)) cls = "Link-local (fe80::/10)";
+        else if ((first & 0xfe00) === 0xfc00) cls = "Unique local (fc00::/7)";
+        else if ((first & 0xff00) === 0xff00) cls = "Multicast (ff00::/8)";
+        else if (first < 0x2000) cls = "Reserved";
+        return `${ip}\n  IPv6 · ${cls}`;
+      };
+      return lines(s)
+        .filter((l) => l.trim())
+        .map((l) => {
+          const t = l.trim();
+          return analyseV4(t) ?? analyseV6(t) ?? `${t}\n  Not a valid IP address`;
+        })
+        .join("\n\n");
+    }),
+  }),
+
+  genTool("user-agent-parser", "User Agent Parser", "developer", {
+    tagline: "What browser, OS and device does a UA string mean?",
+    summary: "Parse a user-agent string into browser, version, operating system, device type and bot detection. Leave the field empty to parse your own browser.",
+    keywords: ["user agent", "ua parser", "browser detect"],
+    worksWith: ["code", "none"],
+    options: [txt("ua", "User agent (blank = this browser)", "")],
+    generate: (o) => {
+      const ua = String(o.ua ?? "").trim() || (typeof navigator !== "undefined" ? navigator.userAgent : "");
+      if (!ua) return "No user agent available.";
+      const ver = (re: RegExp) => ua.match(re)?.[1] ?? "";
+      let browser = "Unknown";
+      let bver = "";
+      if (/Edg\//.test(ua)) { browser = "Microsoft Edge"; bver = ver(/Edg\/([\d.]+)/); }
+      else if (/OPR\/|Opera/.test(ua)) { browser = "Opera"; bver = ver(/(?:OPR|Version)\/([\d.]+)/); }
+      else if (/Vivaldi\//.test(ua)) { browser = "Vivaldi"; bver = ver(/Vivaldi\/([\d.]+)/); }
+      else if (/Firefox\//.test(ua)) { browser = "Firefox"; bver = ver(/Firefox\/([\d.]+)/); }
+      else if (/FxiOS\//.test(ua)) { browser = "Firefox (iOS)"; bver = ver(/FxiOS\/([\d.]+)/); }
+      else if (/CriOS\//.test(ua)) { browser = "Chrome (iOS)"; bver = ver(/CriOS\/([\d.]+)/); }
+      else if (/Chrome\//.test(ua)) { browser = "Chrome"; bver = ver(/Chrome\/([\d.]+)/); }
+      else if (/Safari\//.test(ua)) { browser = "Safari"; bver = ver(/Version\/([\d.]+)/); }
+      let os = "Unknown";
+      const winMap: [string, string][] = [["10.0", "Windows 10/11"], ["6.3", "Windows 8.1"], ["6.2", "Windows 8"], ["6.1", "Windows 7"], ["6.0", "Windows Vista"], ["5.1", "Windows XP"]];
+      if (/Windows NT/.test(ua)) { os = winMap.find(([k]) => ua.includes(`Windows NT ${k}`))?.[1] ?? "Windows"; }
+      else if (/Android/.test(ua)) os = `Android ${ver(/Android ([\d.]+)/)}`.trim();
+      else if (/iPhone|iPad|iPod/.test(ua)) os = `iOS ${ver(/(?:OS|Version\/) ([\d_]+)/).replace(/_/g, ".")}`.trim();
+      else if (/Macintosh|Mac OS X/.test(ua)) os = `macOS ${ver(/Mac OS X ([\d_]+)/).replace(/_/g, ".")}`.trim();
+      else if (/CrOS/.test(ua)) os = "ChromeOS";
+      else if (/Linux/.test(ua)) os = "Linux";
+      const isBot = /bot|crawl|spider|slurp|preview|headless|facebookexternalhit|twitterbot|whatsapp|telegram/i.test(ua);
+      const device = /iPad|Tablet/.test(ua) ? "Tablet" : /iPhone|iPod|Mobile|Mobi|Android.*Mobile/.test(ua) ? "Mobile" : "Desktop";
+      return [
+        `Browser   ${browser}${bver ? " " + bver : ""}`,
+        `Engine    ${/AppleWebKit/.test(ua) ? (browser === "Firefox" ? "Gecko/WebKit" : "WebKit") : "Unknown"}`,
+        `OS        ${os}`,
+        `Device    ${device}${isBot ? " · likely a bot or crawler" : ""}`,
+        `Length    ${ua.length} characters`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("markdown-to-html", "Markdown to HTML", "developer", {
+    tagline: "Headings, lists, code, links and tables of content, converted.",
+    summary: "Convert basic Markdown to clean HTML in the browser — headings, emphasis, code blocks, lists, quotes and links.",
+    keywords: ["markdown to html", "md converter"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => {
+      const codes: string[] = [];
+      const inline = (t: string) => {
+        let out = t.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0002`; });
+        out = escapeHtml(out);
+        out = out.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2" />');
+        out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+        out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+        out = out.replace(/(^|[^\w*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+        out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+        out = out.replace(/\u0001(\d+)\u0002/g, (_, i) => `<code>${escapeHtml(codes[Number(i)])}</code>`);
+        return out;
+      };
+      const outLines: string[] = [];
+      const ls = s.split("\n");
+      let para: string[] = [];
+      let list: string[] = [];
+      let listKind = "";
+      let quote: string[] = [];
+      let inCode = false;
+      let codeBuf: string[] = [];
+      const flushPara = () => { if (para.length) { outLines.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
+      const flushList = () => {
+        if (list.length) {
+          const tag = listKind === "ol" ? "ol" : "ul";
+          outLines.push(`<${tag}>`);
+          list.forEach((li) => outLines.push(`  <li>${inline(li)}</li>`));
+          outLines.push(`</${tag}>`);
+          list = [];
+          listKind = "";
+        }
+      };
+      const flushQuote = () => { if (quote.length) { outLines.push(`<blockquote>${inline(quote.join(" "))}</blockquote>`); quote = []; } };
+      const flushAll = () => { flushPara(); flushList(); flushQuote(); };
+      for (const raw of ls) {
+        if (/^```/.test(raw.trim())) {
+          if (inCode) { outLines.push(`<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`); codeBuf = []; inCode = false; }
+          else { flushAll(); inCode = true; }
+          continue;
+        }
+        if (inCode) { codeBuf.push(raw); continue; }
+        const t = raw.trim();
+        if (!t) { flushAll(); continue; }
+        const h = t.match(/^(#{1,6})\s+(.*)$/);
+        if (h) { flushAll(); outLines.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); continue; }
+        if (/^(---+|\*\*\*+|___+)$/.test(t)) { flushAll(); outLines.push("<hr />"); continue; }
+        const ul = t.match(/^[-*+]\s+(.*)$/);
+        const ol = t.match(/^\d+[.)]\s+(.*)$/);
+        if (ul || ol) {
+          flushPara(); flushQuote();
+          const kind = ol ? "ol" : "ul";
+          if (listKind && listKind !== kind) flushList();
+          listKind = kind;
+          list.push((ul ?? ol)![1]);
+          continue;
+        }
+        const q = t.match(/^>\s?(.*)$/);
+        if (q) { flushPara(); flushList(); quote.push(q[1]); continue; }
+        flushList(); flushQuote();
+        para.push(raw);
+      }
+      if (inCode) outLines.push(`<pre><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`);
+      flushAll();
+      return outLines.join("\n");
+    }),
+  }),
+
+  textTool("html-to-markdown", "HTML to Markdown", "developer", {
+    tagline: "Turn a chunk of HTML back into readable Markdown.",
+    summary: "Convert basic HTML to Markdown — headings, links, images, emphasis, code and lists.",
+    keywords: ["html to markdown", "html converter"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => {
+      let t = s
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<style[\s\S]*?<\/style>/gi, "")
+        .replace(/<br\s*\/?>/gi, "\n");
+      for (let lvl = 6; lvl >= 1; lvl--) {
+        const re = new RegExp(`<h${lvl}[^>]*>([\\s\\S]*?)</h${lvl}>`, "gi");
+        t = t.replace(re, `\n\n${"#".repeat(lvl)} $1\n\n`);
+      }
+      t = t.replace(/<img[^>]*src="([^"]*)"[^>]*alt="([^"]*)"[^>]*\/?>/gi, "![$2]($1)");
+      t = t.replace(/<img[^>]*src="([^"]*)"[^>]*\/?>/gi, "![]($1)");
+      t = t.replace(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, u, txt) => `[${String(txt).replace(/<[^>]+>/g, "")}](${u})`);
+      t = t.replace(/<(strong|b)[^>]*>([\s\S]*?)<\/\1>/gi, "**$2**");
+      t = t.replace(/<(em|i)[^>]*>([\s\S]*?)<\/\1>/gi, "*$2*");
+      t = t.replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, "`$1`");
+      t = t.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, "- $1\n");
+      t = t.replace(/<\/p>\s*/gi, "\n\n").replace(/<p[^>]*>/gi, "");
+      t = t.replace(/<[^>]+>/g, "");
+      t = unescapeHtml(t);
+      return t
+        .split("\n")
+        .map((l) => l.replace(/[ \t]+/g, " ").trim())
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }),
+  }),
+
+  genTool("markdown-table-generator", "Markdown Table Generator", "developer", {
+    tagline: "Turn pipe-separated rows into a Markdown table.",
+    summary: "Build a Markdown table from rows of |-separated values, with alignment for every column.",
+    keywords: ["markdown table", "md table generator"],
+    worksWith: ["code", "text"],
+    options: [
+      area("rows", "Rows (first row = header, separated by |)", "Item|Price\nPen|2.50\nNotebook|4.00"),
+      sel("align", "Column alignment", "left", [["left", "Left"], ["center", "Center"], ["right", "Right"]]),
+      chk("firstHeader", "First row is the header", true),
+    ],
+    generate: (o) => {
+      const rows = lines(String(o.rows ?? ""))
+        .filter((l) => l.trim())
+        .map((l) => l.split("|").map((c) => c.trim()));
+      if (!rows.length) return "";
+      const cols = Math.max(...rows.map((r) => r.length));
+      const pad = (r: string[]) => Array.from({ length: cols }, (_, i) => r[i] ?? "");
+      const sepCell = o.align === "center" ? ":---:" : o.align === "right" ? "---:" : "---";
+      const fmt = (r: string[]) => `| ${pad(r).join(" | ")} |`;
+      if (o.firstHeader) {
+        return [fmt(rows[0]), `| ${Array.from({ length: cols }, () => sepCell).join(" | ")} |`, ...rows.slice(1).map(fmt)].join("\n");
+      }
+      return [fmt(Array.from({ length: cols }, (_, i) => `Column ${i + 1}`)), `| ${Array.from({ length: cols }, () => sepCell).join(" | ")} |`, ...rows.map(fmt)].join("\n");
+    },
+  }),
+
+  textTool("query-string-converter", "Query String Converter", "developer", {
+    tagline: "Parse ?a=1&b=2 into JSON, and build one back.",
+    summary: "Convert a URL query string to a JSON object and back, with repeated keys becoming arrays.",
+    keywords: ["query string", "url params", "parse query"],
+    worksWith: ["code", "text"],
+    options: [sel("mode", "Direction", "parse", [["parse", "Query → JSON"], ["build", "JSON → Query"]])],
+    placeholder: "a=1&b=hello+world&a=2",
+    run: (s, o) => safe(() => {
+      if (o.mode === "build") {
+        const obj = JSON.parse(s);
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(obj)) {
+          if (Array.isArray(v)) v.forEach((x) => params.append(k, String(x)));
+          else if (v !== null && v !== undefined) params.append(k, String(v));
+        }
+        return params.toString();
+      }
+      const qs = s.trim().replace(/^\?/, "").split("#")[0];
+      const params = new URLSearchParams(qs);
+      const obj: Record<string, string | string[]> = {};
+      for (const [k, v] of params) {
+        if (k in obj) {
+          obj[k] = Array.isArray(obj[k]) ? [...obj[k], v] : [obj[k] as string, v];
+        } else obj[k] = v;
+      }
+      return JSON.stringify(obj, null, 2);
+    }),
+  }),
+
+  textTool("json-path-extractor", "JSON Path Extractor", "developer", {
+    tagline: "Pull one value out of nested JSON with a path.",
+    summary: "Evaluate a simple JSON path like users[0].name, profile.tags[*] or ['weird key'] and print the result.",
+    keywords: ["json path", "jsonpath", "extract json value"],
+    worksWith: ["json", "code"],
+    options: [txt("path", "Path", "name")],
+    placeholder: '{"users":[{"name":"Ada"}]}',
+    run: (s, o) => safe(() => {
+      const data = JSON.parse(s);
+      type Tok = { k: string } | { i: number } | { star: true };
+      const path = String(o.path ?? "$").trim();
+      const tokens: Tok[] = [];
+      let i = path.startsWith("$") ? 1 : 0;
+      while (i < path.length) {
+        if (path[i] === ".") {
+          i++;
+          const m = path.slice(i).match(/^[A-Za-z_$][\w$-]*/);
+          if (!m) throw new Error(`Invalid path near "${path.slice(i)}".`);
+          tokens.push({ k: m[0] });
+          i += m[0].length;
+        } else if (path[i] === "[") {
+          const end = path.indexOf("]", i);
+          if (end < 0) throw new Error("Unclosed bracket in path.");
+          const inner = path.slice(i + 1, end).trim();
+          if (inner === "*") tokens.push({ star: true });
+          else if (/^\d+$/.test(inner)) tokens.push({ i: Number(inner) });
+          else if (/^'[^']*'$/.test(inner) || /^"[^"]*"$/.test(inner)) tokens.push({ k: inner.slice(1, -1) });
+          else throw new Error(`Unsupported bracket content "${inner}".`);
+          i = end + 1;
+        } else throw new Error(`Unexpected character "${path[i]}" in path.`);
+      }
+      const apply = (value: any, idx: number): any => {
+        if (idx >= tokens.length) return value;
+        const tok = tokens[idx];
+        if ("star" in tok) {
+          if (Array.isArray(value)) return value.map((v) => apply(v, idx + 1));
+          if (value && typeof value === "object") return Object.values(value).map((v) => apply(v, idx + 1));
+          return undefined;
+        }
+        if ("i" in tok) return Array.isArray(value) ? apply(value[tok.i], idx + 1) : undefined;
+        return value && typeof value === "object" ? apply((value as any)[tok.k], idx + 1) : undefined;
+      };
+      const result = apply(data, 0);
+      return result === undefined ? "No match at that path." : typeof result === "string" ? result : JSON.stringify(result, null, 2);
+    }),
+  }),
+
+  textTool("xml-to-json", "XML to JSON", "developer", {
+    tagline: "Convert an XML document into a JSON object.",
+    summary: "Parse XML in the browser and convert it to JSON, with attributes as @keys and repeated tags as arrays.",
+    keywords: ["xml to json", "convert xml"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => {
+      if (typeof DOMParser === "undefined") return "XML parsing needs a browser window.";
+      const doc = new DOMParser().parseFromString(s, "text/xml");
+      if (doc.querySelector("parsererror")) throw new Error("That does not look like valid XML.");
+      const convert = (el: Element): any => {
+        const obj: Record<string, any> = {};
+        for (const attr of Array.from(el.attributes)) obj["@" + attr.name] = attr.value;
+        const kids = Array.from(el.children);
+        const text = Array.from(el.childNodes)
+          .filter((n) => n.nodeType === 3)
+          .map((n) => (n.textContent ?? "").trim())
+          .filter(Boolean)
+          .join(" ");
+        if (!kids.length) {
+          if (Object.keys(obj).length) { if (text) obj["#text"] = text; return obj; }
+          return text;
+        }
+        const groups = new Map<string, any[]>();
+        for (const kid of kids) {
+          const arr = groups.get(kid.tagName) ?? [];
+          arr.push(convert(kid));
+          groups.set(kid.tagName, arr);
+        }
+        for (const [tag, arr] of groups) obj[tag] = arr.length === 1 ? arr[0] : arr;
+        if (text) obj["#text"] = text;
+        return obj;
+      };
+      const root = doc.documentElement;
+      return JSON.stringify({ [root.tagName]: convert(root) }, null, 2);
+    }),
+  }),
+
+  textTool("json-to-xml", "JSON to XML", "developer", {
+    tagline: "Turn a JSON object into an XML document.",
+    summary: "Build XML from JSON: nested objects become elements, arrays repeat the tag, @keys become attributes.",
+    keywords: ["json to xml", "convert json"],
+    worksWith: ["json", "code"],
+    options: [txt("root", "Root element", "root"), num("indent", "Indent spaces", 2, { min: 0, max: 8 })],
+    run: (s, o) => safe(() => {
+      const data = JSON.parse(s);
+      const rootName = String(o.root ?? "").trim() || "root";
+      const pad = " ".repeat(Number(o.indent ?? 2));
+      const escText = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const escAttr = (v: string) => escText(v).replace(/"/g, "&quot;");
+      const build = (name: string, val: any, depth: number): string => {
+        const ind = pad.repeat(depth);
+        if (val === null || val === undefined) return `${ind}<${name} />`;
+        if (Array.isArray(val)) return val.map((v) => build(name, v, depth)).join("\n");
+        if (typeof val === "object") {
+          const attrs = Object.entries(val)
+            .filter(([k]) => k.startsWith("@"))
+            .map(([k, v]) => ` ${k.slice(1)}="${escAttr(String(v))}"`)
+            .join("");
+          const children = Object.entries(val).filter(([k]) => !k.startsWith("@") && k !== "#text");
+          const text = val["#text"] !== undefined ? escText(String(val["#text"])) : "";
+          if (!children.length) return text ? `${ind}<${name}${attrs}>${text}</${name}>` : `${ind}<${name}${attrs} />`;
+          const inner: string[] = [];
+          if (text) inner.push(pad.repeat(depth + 1) + text);
+          for (const [k, v] of children) inner.push(build(k, v, depth + 1));
+          return `${ind}<${name}${attrs}>\n${inner.join("\n")}\n${ind}</${name}>`;
+        }
+        return `${ind}<${name}>${escText(String(val))}</${name}>`;
+      };
+      return build(rootName, data, 0);
+    }),
+  }),
+
+  textTool("xml-validator", "XML Validator", "developer", {
+    tagline: "Check whether a document is well-formed XML.",
+    summary: "Validate XML well-formedness in the browser and read the parser's error message when it fails.",
+    keywords: ["xml validator", "validate xml"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => {
+      if (typeof DOMParser === "undefined") return "Validation needs a browser window.";
+      const doc = new DOMParser().parseFromString(s, "text/xml");
+      const err = doc.querySelector("parsererror");
+      if (err) return `Invalid XML\n${(err.textContent ?? "").trim()}`;
+      const root = doc.documentElement;
+      return `Valid XML\nRoot element: ${root.tagName}\nChild elements: ${root.childElementCount}`;
+    }),
+  }),
+
+  textTool("ini-converter", "INI Converter", "developer", {
+    tagline: "Turn INI files into JSON and back.",
+    summary: "Parse INI configuration (sections and key=value pairs) into JSON, or build INI from a JSON object.",
+    keywords: ["ini to json", "config converter"],
+    worksWith: ["code", "text"],
+    options: [sel("mode", "Direction", "parse", [["parse", "INI → JSON"], ["build", "JSON → INI"]])],
+    placeholder: "[server]\nhost=localhost\nport=8080",
+    run: (s, o) => safe(() => {
+      if (o.mode === "build") {
+        const data = JSON.parse(s);
+        const out: string[] = [];
+        const plain: [string, any][] = [];
+        const sections: [string, any][] = [];
+        for (const [k, v] of Object.entries(data)) {
+          if (v && typeof v === "object" && !Array.isArray(v)) sections.push([k, v]);
+          else plain.push([k, v]);
+        }
+        plain.forEach(([k, v]) => out.push(`${k}=${v ?? ""}`));
+        for (const [name, obj] of sections) {
+          if (out.length) out.push("");
+          out.push(`[${name}]`);
+          for (const [k, v] of Object.entries(obj)) out.push(`${k}=${v ?? ""}`);
+        }
+        return out.join("\n");
+      }
+      const result: Record<string, any> = {};
+      let current: Record<string, string> = result;
+      for (const rawLine of lines(s)) {
+        const l = rawLine.trim();
+        if (!l || l.startsWith(";") || l.startsWith("#")) continue;
+        const sec = l.match(/^\[(.+)\]$/);
+        if (sec) {
+          const name = sec[1].trim();
+          if (!(name in result)) result[name] = {};
+          current = result[name];
+          continue;
+        }
+        const eq = l.indexOf("=");
+        if (eq < 0) throw new Error(`No "=" found in line "${l}".`);
+        current[l.slice(0, eq).trim()] = l.slice(eq + 1).trim();
+      }
+      return JSON.stringify(result, null, 2);
+    }),
+  }),
+
+  textTool("env-converter", ".env Converter", "developer", {
+    tagline: "Parse a .env file into JSON and back.",
+    summary: "Convert .env files to JSON objects and back, handling quoted values and comments.",
+    keywords: ["dotenv", "env to json", ".env parser"],
+    worksWith: ["code", "text"],
+    options: [sel("mode", "Direction", "parse", [["parse", ".env → JSON"], ["build", "JSON → .env"]])],
+    placeholder: "DATABASE_URL=postgres://localhost/app\nPORT=3000",
+    run: (s, o) => safe(() => {
+      if (o.mode === "build") {
+        const data = JSON.parse(s);
+        return Object.entries(data)
+          .map(([k, v]) => {
+            const val = String(v ?? "");
+            return `${k}=${/[\s#']/.test(val) ? `"${val.replace(/"/g, '\\"')}"` : val}`;
+          })
+          .join("\n");
+      }
+      const result: Record<string, string> = {};
+      for (const rawLine of lines(s)) {
+        const l = rawLine.trim();
+        if (!l || l.startsWith("#")) continue;
+        const body = l.startsWith("export ") ? l.slice(7).trim() : l;
+        const eq = body.indexOf("=");
+        if (eq < 0) throw new Error(`No "=" found in line "${l}".`);
+        const key = body.slice(0, eq).trim();
+        let val = body.slice(eq + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        result[key] = val;
+      }
+      return JSON.stringify(result, null, 2);
+    }),
+  }),
+
+  textTool("semver-tool", "SemVer Tool", "developer", {
+    tagline: "Parse versions and preview the next major, minor and patch.",
+    summary: "Analyse semantic versions, one per line: parsed parts plus the next major, minor and patch bumps.",
+    keywords: ["semver", "semantic versioning", "version bump"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() =>
+      lines(s)
+        .filter((l) => l.trim())
+        .map((l) => {
+          const t = l.trim();
+          const m = t.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+          if (!m) return `${t}  →  not a valid semantic version`;
+          const [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
+          return `${t}\n  major ${maj} · minor ${min} · patch ${pat}${m[4] ? ` · prerelease ${m[4]}` : ""}\n  next major  ${maj + 1}.0.0\n  next minor  ${maj}.${min + 1}.0\n  next patch  ${maj}.${min}.${pat + 1}`;
+        })
+        .join("\n\n"),
+    ),
+  }),
+
+  textTool("chmod-calculator", "chmod Calculator", "developer", {
+    tagline: "755, rwxr-xr-x and u=rwx — translate between them all.",
+    summary: "Convert between octal permissions (755), symbolic strings (rwxr-xr-x) and chmod clauses (u=rwx,g=rx).",
+    keywords: ["chmod", "file permissions", "unix permissions"],
+    worksWith: ["code", "text"],
+    placeholder: "755",
+    run: (s) => safe(() => {
+      const clsNames = ["user", "group", "other"];
+      const toRwx = (digit: number, special: "s" | "t" | null) => {
+        const r = digit & 4 ? "r" : "-";
+        const w = digit & 2 ? "w" : "-";
+        let x = digit & 1 ? "x" : "-";
+        if (special === "s") x = digit & 1 ? "s" : "S";
+        if (special === "t") x = digit & 1 ? "t" : "T";
+        return r + w + x;
+      };
+      return lines(s)
+        .filter((l) => l.trim())
+        .map((l) => {
+          const t = l.trim();
+          if (/^[0-7]{3,4}$/.test(t)) {
+            const digits = t.padStart(4, "0").split("").map(Number);
+            const special = digits[0];
+            const [u, g, o] = digits.slice(1);
+            const sym = `${toRwx(u, special & 4 ? "s" : null)}${toRwx(g, special & 2 ? "s" : null)}${toRwx(o, special & 1 ? "t" : null)}`;
+            const who = clsNames.map((n, i) => `${n[0]}=${sym.slice(i * 3, i * 3 + 3)}`).join(",");
+            const extras = [special & 4 ? "setuid" : "", special & 2 ? "setgid" : "", special & 1 ? "sticky" : ""].filter(Boolean).join(", ");
+            return `${t}  →  ${sym}\n  ${who}${extras ? `\n  special bits: ${extras}` : ""}`;
+          }
+          if (/^[rwxXstST-]{9}$/.test(t)) {
+            const val = (triple: string) => (triple[0] === "r" ? 4 : 0) + (triple[1] === "w" ? 2 : 0) + (/[xXtTsS]/.test(triple[2]) && !/[ST]/.test(triple[2]) ? 1 : 0);
+            const u = val(t.slice(0, 3));
+            const g = val(t.slice(3, 6));
+            const o = val(t.slice(6, 9));
+            const special = (/[sS]/.test(t[2]) ? 4 : 0) + (/[sS]/.test(t[5]) ? 2 : 0) + (/[tT]/.test(t[8]) ? 1 : 0);
+            return `${t}  →  ${special}${u}${g}${o}`;
+          }
+          if (/^[ugoa]*[=+-][rwxXst,=+-]+$/i.test(t) && !/^\d+$/.test(t) && t.includes("=") || /^[ugoa]+[+-][rwxX]+$/.test(t)) {
+            const perms = [0, 0, 0];
+            for (const clause of t.split(",")) {
+              const m = clause.match(/^([ugoa]*)([=+-])([rwxXst]*)$/i);
+              if (!m) throw new Error(`Cannot parse symbolic mode "${t}".`);
+              const targets = m[1] === "" || m[1].includes("a") ? [0, 1, 2] : m[1].split("").map((c) => (c === "u" ? 0 : c === "g" ? 1 : 2));
+              let bits = 0;
+              if (/r/i.test(m[3])) bits |= 4;
+              if (/w/i.test(m[3])) bits |= 2;
+              if (/x/i.test(m[3]) || /X/i.test(m[3])) bits |= 1;
+              for (const idx of targets) {
+                if (m[2] === "=") perms[idx] = bits;
+                else if (m[2] === "+") perms[idx] |= bits;
+                else perms[idx] &= ~bits;
+              }
+            }
+            const sym = perms.map((p) => toRwx(p, null)).join("");
+            return `${t}  →  0${perms.join("")}\n  ${sym}`;
+          }
+          return `${t}  →  enter an octal mode (755), an rwx string (rwxr-xr-x), or a clause like u=rwx,g=rx`;
+        })
+        .join("\n\n");
+    }),
+  }),
+
+  textTool("hex-dump", "Hex Dump", "developer", {
+    tagline: "Classic xxd-style dump with an ASCII gutter.",
+    summary: "Show the UTF-8 bytes of your text as a hex dump with offsets and readable ASCII on the right.",
+    keywords: ["hex dump", "hex viewer", "xxd"],
+    worksWith: ["code", "text"],
+    options: [sel("width", "Bytes per line", "16", [["8", "8"], ["16", "16"], ["32", "32"]]), num("offset", "Start offset", 0, { min: 0, max: 16777215 })],
+    run: (s, o) => {
+      const data = new TextEncoder().encode(s);
+      const width = Number(o.width || 16);
+      const base = Number(o.offset || 0);
+      const out: string[] = [];
+      for (let i = 0; i < data.length; i += width) {
+        const chunk = data.slice(i, i + width);
+        const hexPart = Array.from({ length: width }, (_, j) => (j < chunk.length ? chunk[j].toString(16).padStart(2, "0") : "  ")).join(" ");
+        const ascii = Array.from(chunk).map((b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : ".")).join("");
+        out.push(`${(base + i).toString(16).padStart(8, "0")}  ${hexPart}  |${ascii}|`);
+      }
+      return out.join("\n") || "(empty)";
+    },
+  }),
+
+  textTool("unicode-inspector", "Unicode Inspector", "developer", {
+    tagline: "Code points, decimal values and byte lengths per character.",
+    summary: "Inspect every character: its Unicode code point, decimal value and UTF-8 byte length.",
+    keywords: ["unicode inspector", "code points", "char codes"],
+    worksWith: ["text", "code"],
+    run: (s) => {
+      const chars = [...s].slice(0, 2000);
+      const enc = new TextEncoder();
+      const rows = chars.map((ch) => {
+        const cp = ch.codePointAt(0) ?? 0;
+        const shown = ch === "\n" ? "\\n" : ch === "\t" ? "\\t" : ch === " " ? "space" : ch;
+        return `${String(shown).padEnd(6)} U+${cp.toString(16).toUpperCase().padStart(4, "0")}  dec ${String(cp).padStart(7)}  ${enc.encode(ch).length} byte${enc.encode(ch).length === 1 ? "" : "s"}`;
+      });
+      return rows.join("\n") + ([...s].length > 2000 ? "\n… (first 2000 characters shown)" : "");
+    },
+  }),
+
+  genTool("meta-tags-generator", "Meta Tags Generator", "developer", {
+    tagline: "SEO, Open Graph and Twitter meta tags, ready to paste.",
+    summary: "Generate complete HTML head meta tags — title, description, canonical, Open Graph and Twitter cards — from a few fields.",
+    keywords: ["meta tags", "og tags", "seo generator"],
+    worksWith: ["code", "none"],
+    options: [
+      txt("title", "Title", "My awesome page"),
+      txt("description", "Description", "A short summary of the page."),
+      txt("url", "Canonical URL", "https://example.com/page"),
+      txt("image", "Social image URL", "https://example.com/og.jpg"),
+      txt("site", "Site name", "Example Site"),
+      txt("author", "Author", ""),
+    ],
+    generate: (o) => {
+      const e = (v: any) => escapeHtml(String(v ?? ""));
+      const L: string[] = [
+        `<title>${e(o.title)}</title>`,
+        `<meta name="description" content="${e(o.description)}" />`,
+      ];
+      if (String(o.author ?? "").trim()) L.push(`<meta name="author" content="${e(o.author)}" />`);
+      L.push(`<link rel="canonical" href="${e(o.url)}" />`, "");
+      L.push("<!-- Open Graph -->", `<meta property="og:type" content="website" />`);
+      if (String(o.site ?? "").trim()) L.push(`<meta property="og:site_name" content="${e(o.site)}" />`);
+      L.push(
+        `<meta property="og:title" content="${e(o.title)}" />`,
+        `<meta property="og:description" content="${e(o.description)}" />`,
+        `<meta property="og:url" content="${e(o.url)}" />`,
+      );
+      if (String(o.image ?? "").trim()) L.push(`<meta property="og:image" content="${e(o.image)}" />`);
+      L.push("", "<!-- Twitter -->", `<meta name="twitter:card" content="summary_large_image" />`, `<meta name="twitter:title" content="${e(o.title)}" />`, `<meta name="twitter:description" content="${e(o.description)}" />`);
+      if (String(o.image ?? "").trim()) L.push(`<meta name="twitter:image" content="${e(o.image)}" />`);
+      return L.join("\n");
+    },
+  }),
+
+  genTool("robots-txt-generator", "robots.txt Generator", "developer", {
+    tagline: "A correct robots.txt with your paths and sitemap.",
+    summary: "Generate a robots.txt file from a user agent, allow/disallow paths and an optional sitemap URL.",
+    keywords: ["robots txt", "robots generator", "crawler rules"],
+    worksWith: ["code", "none"],
+    options: [
+      txt("agent", "User agent", "*"),
+      area("disallow", "Disallowed paths (one per line)", "/admin/\n/private/"),
+      txt("sitemap", "Sitemap URL (optional)", "https://example.com/sitemap.xml"),
+      num("delay", "Crawl delay seconds (0 = omit)", 0, { min: 0, max: 3600 }),
+    ],
+    generate: (o) => {
+      const L: string[] = [`User-agent: ${String(o.agent ?? "*").trim() || "*"}`];
+      for (const p of lines(String(o.disallow ?? "")).map((x) => x.trim()).filter(Boolean)) L.push(`Disallow: ${p}`);
+      if (Number(o.delay) > 0) L.push(`Crawl-delay: ${o.delay}`);
+      const sm = String(o.sitemap ?? "").trim();
+      if (sm) L.push("", `Sitemap: ${sm}`);
+      return L.join("\n") + "\n";
+    },
+  }),
+
+  textTool("base32-encode", "Base32 Encoder", "developer", {
+    tagline: "Encode text as RFC 4648 Base32.",
+    summary: "Encode UTF-8 text to Base32 (A–Z, 2–7) with padding, the format TOTP secrets use.",
+    keywords: ["base32 encode", "base32"],
+    worksWith: ["text", "code"],
+    run: (s) => b32encode(s),
+  }),
+
+  textTool("base32-decode", "Base32 Decoder", "developer", {
+    tagline: "Decode Base32 back to text (padding optional).",
+    summary: "Decode RFC 4648 Base32 back into UTF-8 text. Padding is optional.",
+    keywords: ["base32 decode", "base32"],
+    worksWith: ["text", "code"],
+    run: (s) => safe(() => b32decode(s)),
+  }),
+
+  textTool("base64-url-encode", "Base64URL Encoder", "developer", {
+    tagline: "URL-safe Base64 without padding.",
+    summary: "Encode text to Base64URL (- and _ instead of + and /, no padding) for tokens and URLs.",
+    keywords: ["base64url encode", "url safe base64"],
+    worksWith: ["text", "code"],
+    run: (s) => b64urlEncode(s),
+  }),
+
+  textTool("base64-url-decode", "Base64URL Decoder", "developer", {
+    tagline: "Decode Base64URL, with or without padding.",
+    summary: "Decode Base64URL tokens back to UTF-8 text; missing padding is restored automatically.",
+    keywords: ["base64url decode", "url safe base64"],
+    worksWith: ["text", "code"],
+    run: (s) => safe(() => b64decode(s)),
+  }),
+
+  textTool("jwt-builder", "Unsigned JWT Builder", "developer", {
+    tagline: "Assemble a header.payload token for testing.",
+    summary: "Build an unsigned JWT from a header and payload JSON (separated by ---). The signature segment is left empty — handy for debugging token shapes, not for production tokens.",
+    keywords: ["jwt builder", "create jwt", "unsigned jwt"],
+    worksWith: ["json", "code"],
+    placeholder: '{"alg":"none","typ":"JWT"}\n---\n{"sub":"123"}',
+    run: (s) => safe(() => {
+      const [h, p] = s.split(/^---$/m).map((x) => x.trim());
+      if (!p) throw new Error("Separate the header and payload JSON with a line containing only ---.");
+      const header = JSON.parse(h);
+      const payload = JSON.parse(p);
+      return `${b64urlEncode(JSON.stringify(header))}.${b64urlEncode(JSON.stringify(payload))}.`;
+    }),
+  }),
+
+  genTool("test-data-generator", "Test Data Generator", "developer", {
+    tagline: "Fake people and companies for seeding and demos.",
+    summary: "Generate realistic test rows — people with emails and cities, or companies — as CSV or JSON lines. For development only; the data is invented.",
+    keywords: ["test data", "fake data", "sample data", "seed data"],
+    worksWith: ["none"],
+    options: [
+      sel("type", "Kind of row", "person", [["person", "People"], ["company", "Companies"]]),
+      sel("format", "Format", "csv", [["csv", "CSV"], ["json", "JSON lines"]]),
+      num("count", "How many", 10, { min: 1, max: 500 }),
+    ],
+    generate: (o) => {
+      const first = "James Mary John Patricia Robert Jennifer Michael Linda William Elizabeth David Barbara Richard Susan Joseph Jessica Thomas Sarah Charles Karen Daniel Lisa Matthew Nancy Donald Betty Mark Margaret Donald Paul Steven Andrew Kenneth Kevin Brian George".split(" ");
+      const last = "Smith Johnson Williams Brown Jones Garcia Miller Davis Rodriguez Martinez Hernandez Lopez Gonzalez Wilson Anderson Thomas Taylor Moore Jackson Martin Lee Perez Thompson White Harris Sanchez Clark Ramirez Lewis Robinson Walker".split(" ");
+      const cities = "Karachi Lahore Islamabad Faisalabad Multan Peshawar Quetta Hyderabad Sialkot Gujranwala London Manchester Birmingham Leeds Bristol New York Chicago Houston Miami Seattle Austin Denver".split(" ");
+      const domains = ["example.com", "example.org", "mail.test", "demo.dev"];
+      const compA = ["North", "Blue", "Prime", "Atlas", "Nova", "Summit", "Harbor", "Cedar", "Vertex", "Loop"];
+      const compB = ["Studio", "Labs", "Works", "Systems", "Group", "Partners", "Supply", "Foods", "Tech", "Media"];
+      const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+      const rows: Record<string, string | number>[] = [];
+      for (let i = 0; i < Number(o.count); i++) {
+        if (o.type === "company") {
+          const name = `${pick(compA)} ${pick(compB)}`;
+          rows.push({ company: name, domain: `${name.toLowerCase().replace(/[^a-z]+/g, "")}.com`, city: pick(cities) });
+        } else {
+          const fn = pick(first);
+          const ln = pick(last);
+          rows.push({ name: `${fn} ${ln}`, email: `${fn.toLowerCase()}.${ln.toLowerCase()}@${pick(domains)}`, city: pick(cities), age: 18 + Math.floor(Math.random() * 55) });
+        }
+      }
+      if (o.format === "json") return rows.map((r) => JSON.stringify(r)).join("\n");
+      const header = Object.keys(rows[0] ?? {});
+      const cell = (v: string | number) => {
+        const sv = String(v);
+        return /[",\n]/.test(sv) ? `"${sv.replace(/"/g, '""')}"` : sv;
+      };
+      return [header.join(","), ...rows.map((r) => header.map((h) => cell(r[h])).join(","))].join("\n");
     },
   }),
 ];

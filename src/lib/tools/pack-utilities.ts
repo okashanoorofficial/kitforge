@@ -1108,4 +1108,163 @@ export const utilityTools: Tool[] = [
       }).join("\n");
     },
   }),
+
+  textTool("budget-calculator", "Budget Calculator (50/30/20)", "utilities", {
+    tagline: "Split your income the classic way — or your way.",
+    summary: "Apply the 50/30/20 budget rule (needs, wants, savings) to a monthly income with your own percentages.",
+    keywords: ["budget calculator", "50 30 20 rule", "monthly budget"],
+    worksWith: ["none"],
+    options: [
+      num("income", "Monthly income", 3000),
+      num("needs", "Needs %", 50),
+      num("wants", "Wants %", 30),
+      num("savings", "Savings %", 20),
+    ],
+    run: (_, o) => {
+      const inc = Number(o.income);
+      const n = Number(o.needs);
+      const w = Number(o.wants);
+      const s = Number(o.savings);
+      const sum = n + w + s;
+      const warn = sum === 100 ? "" : `\nNote: percentages add up to ${sum}%, not 100%.`;
+      return `Needs    ${n}%  →  ${money((inc * n) / 100)}\nWants    ${w}%  →  ${money((inc * w) / 100)}\nSavings  ${s}%  →  ${money((inc * s) / 100)}${warn}`;
+    },
+  }),
+
+  textTool("gas-mark-converter", "Gas Mark Converter", "utilities", {
+    tagline: "Gas mark to °C and °F for baking.", 
+    summary: "Convert oven temperatures between Gas Mark, Celsius and Fahrenheit, with the full standard table.",
+    keywords: ["gas mark", "oven temperature converter", "gas to celsius"],
+    worksWith: ["none"],
+    options: [num("gas", "Gas mark", 4, { min: 0.25, max: 9, step: 0.25 })],
+    run: (_, o) => {
+      const table: [number, number, number][] = [
+        [0.25, 110, 225], [0.5, 120, 250], [1, 140, 275], [2, 150, 300], [3, 165, 325],
+        [4, 180, 350], [5, 190, 375], [6, 200, 400], [7, 220, 425], [8, 230, 450], [9, 240, 475],
+      ];
+      const g = Number(o.gas);
+      const exact = table.find(([t]) => Math.abs(t - g) < 1e-9);
+      const nearest = table.reduce((best, row) => (Math.abs(row[0] - g) < Math.abs(best[0] - g) ? row : best), table[0]);
+      const row = exact ?? nearest;
+      const note = exact ? "" : ` (nearest standard setting)`;
+      const linesOut = table.map(([t, c, f]) => `Gas ${String(t).padEnd(5)} ${String(c + "°C").padEnd(8)} ${f}°F${Math.abs(t - row[0]) < 1e-9 ? "  ←" : ""}`);
+      return `Gas mark ${g}  =  ${row[1]}°C / ${row[2]}°F${note}\n\n${linesOut.join("\n")}`;
+    },
+  }),
+
+  genTool("paper-size", "Paper Size Reference", "utilities", {
+    tagline: "A and B series dimensions in mm and inches.", 
+    summary: "Look up ISO paper sizes — A, B and C series plus US Letter/Legal — in millimetres and inches, with areas.",
+    keywords: ["paper sizes", "a4 dimensions", "paper size chart"],
+    worksWith: ["none"],
+    options: [txt("search", "Search (e.g. A4, B5, letter)", "")],
+    generate: (o) => {
+      const rows: [string, number, number][] = [
+        ["A0", 841, 1189], ["A1", 594, 841], ["A2", 420, 594], ["A3", 297, 420], ["A4", 210, 297], ["A5", 148, 210],
+        ["A6", 105, 148], ["A7", 74, 105], ["A8", 52, 74], ["A9", 37, 52], ["A10", 26, 37],
+        ["B0", 1000, 1414], ["B1", 707, 1000], ["B2", 500, 707], ["B3", 353, 500], ["B4", 250, 353], ["B5", 176, 250],
+        ["B6", 125, 176], ["B7", 88, 125], ["B8", 62, 88], ["B9", 44, 62], ["B10", 31, 44],
+        ["C0", 917, 1297], ["C1", 648, 917], ["C2", 458, 648], ["C3", 324, 458], ["C4", 229, 324], ["C5", 162, 229],
+        ["C6", 114, 162], ["C7", 81, 114], ["C8", 57, 81], ["C9", 40, 57], ["C10", 28, 40],
+        ["Letter", 216, 279], ["Legal", 216, 356], ["Tabloid", 279, 432],
+      ];
+      const q = String(o.search ?? "").trim().toLowerCase();
+      const hits = rows.filter(([n]) => !q || n.toLowerCase().includes(q));
+      if (!hits.length) return "No paper sizes match that search.";
+      return hits.map(([n, w, h]) => `${n.padEnd(8)} ${String(w).padStart(4)} × ${String(h).padEnd(4)} mm   ${(w / 25.4).toFixed(2)} × ${(h / 25.4).toFixed(2)} in   ${((w * h) / 1e6).toFixed(3)} m²`).join("\n");
+    },
+  }),
+
+  textTool("dog-age-calculator", "Dog Age Calculator", "utilities", {
+    tagline: "Human years to dog years, both ways.", 
+    summary: "Convert between human and dog years with the common veterinary approximation (15 for year one, +9 for year two, +5 after).",
+    keywords: ["dog age calculator", "human years to dog years"],
+    worksWith: ["none"],
+    options: [sel("mode", "Direction", "toDog", [["toDog", "Human years → Dog years"], ["toHuman", "Dog years → Human years"]]), num("years", "Years", 3, { step: 0.5 })],
+    run: (_, o) => {
+      const y = Number(o.years);
+      if (!(y >= 0)) return "Enter a non-negative number of years.";
+      const f = (n: number) => Number(n.toPrecision(6)).toString();
+      if (o.mode === "toDog") {
+        const dog = y <= 1 ? y * 15 : y <= 2 ? 15 + (y - 1) * 9 : 24 + (y - 2) * 5;
+        return `${f(y)} human years ≈ ${f(dog)} dog years`;
+      }
+      const human = y <= 15 ? y / 15 : y <= 24 ? 1 + (y - 15) / 9 : 2 + (y - 24) / 5;
+      return `${f(y)} dog years ≈ ${f(human)} human years`;
+    },
+  }),
+
+  textTool("bmr-tdee-calculator", "BMR & TDEE Calculator", "utilities", {
+    tagline: "Basal metabolic rate and daily calorie needs.", 
+    summary: "Calculate basal metabolic rate with the Mifflin–St Jeor equation and total daily energy expenditure at five activity levels.",
+    keywords: ["bmr calculator", "tdee calculator", "daily calories"],
+    worksWith: ["none"],
+    options: [
+      sel("sex", "Sex", "male", [["male", "Male"], ["female", "Female"]]),
+      num("weight", "Weight (kg)", 75),
+      num("height", "Height (cm)", 178),
+      num("age", "Age", 30),
+    ],
+    run: (_, o) => {
+      const w = Number(o.weight);
+      const h = Number(o.height);
+      const a = Number(o.age);
+      const bmr = 10 * w + 6.25 * h - 5 * a + (o.sex === "male" ? 5 : -161);
+      if (!Number.isFinite(bmr) || bmr <= 0) return "Enter a sensible weight, height and age.";
+      const levels: [string, number][] = [["Sedentary (little exercise)", 1.2], ["Light (1–3 days/week)", 1.375], ["Moderate (3–5 days/week)", 1.55], ["Very active (6–7 days/week)", 1.725], ["Extra active (athlete)", 1.9]];
+      return `BMR (at rest)   ${Math.round(bmr)} kcal/day\n\n${levels.map(([n, m]) => `${n.padEnd(30)} ${Math.round(bmr * m)} kcal`).join("\n")}`;
+    },
+  }),
+
+  textTool("body-fat-calculator", "Body Fat Calculator", "utilities", {
+    tagline: "US Navy tape-test estimate from circumferences.", 
+    summary: "Estimate body fat percentage with the US Navy circumference method from height, neck, waist (and hip for women) measurements.",
+    keywords: ["body fat percentage", "body fat calculator", "navy method"],
+    worksWith: ["none"],
+    options: [
+      sel("sex", "Sex", "male", [["male", "Male"], ["female", "Female"]]),
+      num("height", "Height (cm)", 178),
+      num("neck", "Neck (cm)", 38),
+      num("waist", "Waist (cm)", 84),
+      num("hip", "Hip (cm, women only)", 96),
+    ],
+    run: (_, o) => {
+      const toIn = (cm: number) => cm / 2.54;
+      const height = toIn(Number(o.height));
+      const neck = toIn(Number(o.neck));
+      const waist = toIn(Number(o.waist));
+      const female = o.sex === "female";
+      let bf: number;
+      if (female) {
+        const hip = toIn(Number(o.hip));
+        const denom = waist + hip - neck;
+        if (denom <= 0 || height <= 0) return "Check the hip, waist and neck measurements.";
+        bf = 495 / (1.29579 - 0.35004 * Math.log10(denom) + 0.221 * Math.log10(height)) - 450;
+      } else {
+        const denom = waist - neck;
+        if (denom <= 0 || height <= 0) return "Waist must be larger than neck for this formula.";
+        bf = 495 / (1.0324 - 0.19077 * Math.log10(denom) + 0.15456 * Math.log10(height)) - 450;
+      }
+      const band = female
+        ? bf < 10 ? "below essential range" : bf <= 13 ? "essential" : bf <= 20 ? "athletes" : bf <= 24 ? "fitness" : bf <= 31 ? "average" : "obese range"
+        : bf < 2 ? "below essential range" : bf <= 5 ? "essential" : bf <= 13 ? "athletes" : bf <= 17 ? "fitness" : bf <= 24 ? "average" : "obese range";
+      return `Body fat   ${bf.toFixed(1)}%\nCategory   ${band} (ACE ranges)\n\nEstimate from the US Navy tape method. Hydration and measurement placement shift the result, so treat it as a guide.`;
+    },
+  }),
+
+  textTool("ideal-weight", "Ideal Weight Calculator", "utilities", {
+    tagline: "Devine formula weight for your height.", 
+    summary: "Estimate ideal body weight for a height using the Devine formula, with a ±10% healthy range.",
+    keywords: ["ideal weight", "devine formula", "healthy weight calculator"],
+    worksWith: ["none"],
+    options: [sel("sex", "Sex", "male", [["male", "Male"], ["female", "Female"]]), num("height", "Height (cm)", 178)],
+    run: (_, o) => {
+      const inches = Number(o.height) / 2.54;
+      const over = inches - 60;
+      const base = o.sex === "male" ? 50 : 45.5;
+      const kg = base + 2.3 * over;
+      const bmiWeight = 21.7 * Math.pow(inches * 0.0254, 2);
+      return `Devine ideal weight   ${kg.toFixed(1)} kg\nHealthy range (±10%)  ${(kg * 0.9).toFixed(1)} – ${(kg * 1.1).toFixed(1)} kg\nBMI 21.7 weight       ${bmiWeight.toFixed(1)} kg\n\nThe Devine formula came from drug dosing and is a rough guide, not a health verdict.`;
+    },
+  }),
 ];

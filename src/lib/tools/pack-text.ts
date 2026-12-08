@@ -740,4 +740,62 @@ export const textTools: Tool[] = [
       return picked.join(sep);
     },
   }),
+
+  textTool("words-by-length", "Words by Length", "text", {
+    tagline: "Filter a text down to words in a length range.",
+    summary: "Extract words whose length falls between a minimum and maximum, one per line — handy for word games and puzzles.",
+    keywords: ["words by length", "filter words by length"],
+    options: [num("min", "Minimum letters", 3, { min: 1, max: 30 }), num("max", "Maximum letters", 5, { min: 1, max: 40 }), chk("dedupe", "Remove duplicates", true)],
+    run: (s, o) => {
+      const all = words(s).filter((w) => w.length >= Number(o.min) && w.length <= Number(o.max));
+      return (o.dedupe ? Array.from(new Set(all.map((w) => w.toLowerCase()))) : all).join("\n");
+    },
+  }),
+
+  textTool("find-word", "Find Word Positions", "text", {
+    tagline: "Every occurrence of a word, with line and column.",
+    summary: "Find all occurrences of a word or phrase in a text and report the line, column and offset of each one.",
+    keywords: ["find word", "word positions", "occurrences"],
+    options: [txt("word", "Word or phrase", ""), chk("ci", "Ignore case", true), chk("whole", "Whole words only", false)],
+    run: (s, o) => {
+      const needle = String(o.word ?? "");
+      if (!needle) return "Type the word to find in the options above.";
+      const hay = o.ci ? s.toLowerCase() : s;
+      const ndl = o.ci ? needle.toLowerCase() : needle;
+      const hits: string[] = [];
+      let from = 0;
+      for (;;) {
+        const idx = hay.indexOf(ndl, from);
+        if (idx < 0) break;
+        if (o.whole) {
+          const before = idx > 0 ? hay[idx - 1] : " ";
+          const after = hay[idx + needle.length] ?? " ";
+          if (/[\p{L}\p{N}_]/u.test(before) || /[\p{L}\p{N}_]/u.test(after)) { from = idx + 1; continue; }
+        }
+        const upto = s.slice(0, idx);
+        const lineNo = upto.split("\n").length;
+        const col = idx - upto.lastIndexOf("\n");
+        hits.push(`line ${lineNo}, col ${col} (offset ${idx})`);
+        from = idx + Math.max(1, needle.length);
+        if (hits.length > 500) { hits.push("… (first 500 shown)"); break; }
+      }
+      return hits.length ? `${hits.length} occurrence${hits.length === 1 ? "" : "s"} of "${needle}"\n\n` + hits.join("\n") : `No occurrences of "${needle}".`;
+    },
+  }),
+
+  textTool("duplicate-marker", "Duplicate Line Marker", "text", {
+    tagline: "Flag the lines that appear more than once.", 
+    summary: "Mark every line that is duplicated in your list with a prefix, keeping order and all lines visible.",
+    keywords: ["mark duplicates", "duplicate lines flag"],
+    options: [txt("marker", "Marker prefix", "◆ "), chk("ci", "Ignore case when matching", false)],
+    run: (s, o) => {
+      const counts = new Map<string, number>();
+      for (const l of lines(s)) {
+        const k = o.ci ? l.toLowerCase() : l;
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      }
+      const marker = String(o.marker ?? "◆ ");
+      return lines(s).map((l) => ((counts.get(o.ci ? l.toLowerCase() : l) ?? 0) > 1 ? marker + l : l)).join("\n");
+    },
+  }),
 ];

@@ -1349,4 +1349,92 @@ export const developerTools: Tool[] = [
       return [header.join(","), ...rows.map((r) => header.map((h) => cell(r[h])).join(","))].join("\n");
     },
   }),
+
+  genTool("html-entities", "HTML Entities Lookup", "developer", {
+    tagline: "The common named entities, searchable.", 
+    summary: "Look up HTML named entities by name or character — symbols, punctuation, currency and Latin letters with their code points.",
+    keywords: ["html entities", "entity codes", "html symbols"],
+    worksWith: ["code", "none"],
+    options: [txt("search", "Search by name or character", "")],
+    generate: (o) => {
+      const rows: [string, string][] = [
+        ["amp", "&"], ["lt", "<"], ["gt", ">"], ["quot", "\""], ["apos", "'"], ["nbsp", "\u00A0"],
+        ["copy", "©"], ["reg", "®"], ["trade", "™"], ["hellip", "…"], ["mdash", "—"], ["ndash", "–"],
+        ["lsquo", "‘"], ["rsquo", "’"], ["ldquo", "“"], ["rdquo", "”"], ["laquo", "«"], ["raquo", "»"],
+        ["times", "×"], ["divide", "÷"], ["deg", "°"], ["plusmn", "±"], ["sect", "§"], ["para", "¶"],
+        ["middot", "·"], ["bull", "•"], ["dagger", "†"], ["Dagger", "‡"], ["permil", "‰"], ["prime", "′"], ["Prime", "″"],
+        ["euro", "€"], ["pound", "£"], ["yen", "¥"], ["cent", "¢"], ["curren", "¤"],
+        ["iexcl", "¡"], ["iquest", "¿"], ["szlig", "ß"], ["agrave", "à"], ["aacute", "á"], ["eacute", "é"], ["Eacute", "É"],
+        ["ntilde", "ñ"], ["ouml", "ö"], ["uuml", "ü"], ["Auml", "Ä"], ["Ouml", "Ö"], ["Uuml", "Ü"],
+        ["ccedil", "ç"], ["oslash", "ø"], ["aring", "å"], ["aelig", "æ"], ["oelig", "œ"], ["scaron", "š"], ["yuml", "ÿ"],
+        ["spade", "♠"], ["clubs", "♣"], ["hearts", "♥"], ["diams", "♦"], ["check", "✓"], ["starf", "★"], ["infin", "∞"], ["ne", "≠"], ["le", "≤"], ["ge", "≥"], ["larr", "←"], ["rarr", "→"], ["uarr", "↑"], ["darr", "↓"], ["harr", "↔"],
+      ];
+      const q = String(o.search ?? "").toLowerCase();
+      const hits = rows.filter(([n, c]) => !q || n.toLowerCase().includes(q) || c.includes(q));
+      if (!hits.length) return "No entities match that search.";
+      return hits.map(([n, c]) => `&${n};`.padEnd(12) + `${c}   U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`).join("\n");
+    },
+  }),
+
+  textTool("hex-to-base64", "Hex to Base64", "developer", {
+    tagline: "Hex bytes in, Base64 out.", 
+    summary: "Decode hexadecimal bytes and re-encode them as Base64 — handy when data arrives in the wrong radix.",
+    keywords: ["hex to base64"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => utf8b64(fromHex(s))),
+  }),
+
+  textTool("base64-to-hex", "Base64 to Hex", "developer", {
+    tagline: "Base64 in, hex bytes out.", 
+    summary: "Decode Base64 to its raw bytes and print them as space-separated hex.",
+    keywords: ["base64 to hex"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => toHex(b64decode(s))),
+  }),
+
+  textTool("binary-to-hex", "Binary to Hex", "developer", {
+    tagline: "Eight-bit groups in, hex bytes out.", 
+    summary: "Convert binary (8-bit groups) to hexadecimal bytes via the underlying text.",
+    keywords: ["binary to hex"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => toHex(fromBinary(s))),
+  }),
+
+  textTool("hex-to-binary", "Hex to Binary", "developer", {
+    tagline: "Hex bytes in, binary out.", 
+    summary: "Convert hexadecimal bytes to their 8-bit binary representation.",
+    keywords: ["hex to binary"],
+    worksWith: ["code", "text"],
+    run: (s) => safe(() => toBinary(fromHex(s))),
+  }),
+
+  textTool("url-parser", "URL Parser", "developer", {
+    tagline: "Break a URL into protocol, host, path and params.", 
+    summary: "Parse one URL per line into its parts — protocol, host, port, path, query parameters, hash and origin.",
+    keywords: ["url parser", "parse url", "url components"],
+    worksWith: ["code", "text"],
+    placeholder: "https://user:pass@example.com:8080/path?q=1#frag",
+    run: (s) => safe(() =>
+      lines(s)
+        .filter((l) => l.trim())
+        .map((l) => {
+          const t = l.trim();
+          let u: URL;
+          try { u = new URL(t); } catch { return `${t}\n  →  not a valid absolute URL`; }
+          const params: Record<string, string[]> = {};
+          u.searchParams.forEach((v, k) => { (params[k] = params[k] ?? []).push(v); });
+          const parts = [
+            `Protocol  ${u.protocol}`,
+            `Host      ${u.hostname}${u.port ? ":" + u.port : ""}`,
+          ];
+          if (u.username) parts.push(`User      ${u.username}${u.password ? " (password present)" : ""}`);
+          parts.push(`Path      ${u.pathname || "/"}`);
+          if (Object.keys(params).length) parts.push(`Query     ${JSON.stringify(params)}`);
+          if (u.hash) parts.push(`Hash      ${u.hash}`);
+          parts.push(`Origin    ${u.origin}`);
+          return `${t}\n` + parts.map((p) => "  " + p).join("\n");
+        })
+        .join("\n\n"),
+    ),
+  }),
 ];

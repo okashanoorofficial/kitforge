@@ -426,4 +426,21 @@ export const dataTools: Tool[] = [
       return Papa.unparse(rows.map((r) => finalCols.map((c) => r[c] ?? "")), { header: true, columns: finalCols });
     }),
   }),
+
+  textTool("markdown-to-csv", "Markdown Table to CSV", "data", {
+    tagline: "Turn a Markdown table back into CSV.",
+    summary: "Convert a GitHub-flavoured Markdown table into CSV, skipping the separator row and unescaping pipes.",
+    keywords: ["markdown table to csv", "md to csv"],
+    worksWith: ["code", "csv", "text"],
+    run: (s) => safe(() => {
+      const rows = s
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("|") && l.endsWith("|"))
+        .map((l) => l.slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|")))
+        .filter((r) => !r.every((c) => /^:?-{2,}:?$/.test(c.replace(/\s/g, ""))));
+      if (!rows.length) return "";
+      return Papa.unparse(rows);
+    }),
+  }),
 ];

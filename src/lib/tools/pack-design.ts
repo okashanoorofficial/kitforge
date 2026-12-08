@@ -512,4 +512,21 @@ export const designTools: Tool[] = [
       sel("format", "Format", "png", [["png", "PNG"], ["jpeg", "JPEG"]]),
     ],
   }),
+
+  genTool("opacity-converter", "Opacity Converter", "design", {
+    tagline: "Percent opacity to hex alpha and CSS rgba().", 
+    summary: "Convert a colour plus opacity into 8-digit hex (#RRGGBBAA), rgba() and modern rgb() / alpha syntax.",
+    keywords: ["opacity converter", "hex alpha", "rgba converter"],
+    worksWith: ["color", "code", "none"],
+    options: [colorOpt("color", "Colour", "#ff4d00"), num("opacity", "Opacity %", 60, { min: 0, max: 100 })],
+    generate: (o) => {
+      const c = parseColor(String(o.color)) ?? { r: 255, g: 77, b: 0 };
+      const a = Math.max(0, Math.min(100, Number(o.opacity ?? 100)));
+      const alpha = Math.round((a / 100) * 255).toString(16).padStart(2, "0");
+      const r = Math.round(c.r);
+      const g = Math.round(c.g);
+      const b = Math.round(c.b);
+      return `${toHex(c)}${alpha}   (8-digit hex)\nrgba(${r}, ${g}, ${b}, ${a / 100})   (legacy)\nrgb(${r} ${g} ${b} / ${a / 100})   (modern CSS)`;
+    },
+  }),
 ];

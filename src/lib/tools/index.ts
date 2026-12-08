@@ -102,9 +102,9 @@ export function relatedTools(tool: Tool, limit = 6): Tool[] {
 
 export const popularSlugs = [
   "image-compress", "pdf-merge", "json-formatter", "password-generator", "color-converter",
-  "image-convert", "qr-code-generator", "word-counter", "base64-encode", "image-resize",
-  "uuid-generator", "sql-formatter", "hash-generator", "csv-to-json", "pdf-split",
-  "case-converter", "contrast-checker", "regex-tester", "invoice-generator", "image-crop",
+  "image-convert", "qr-code-generator", "word-counter", "base64-encode", "regex-tester",
+  "uuid-generator", "hash-generator", "csv-to-json", "pdf-split", "cron-parser",
+  "text-diff", "case-converter", "contrast-checker", "invoice-generator", "image-crop",
 ];
 
 export const popularTools: Tool[] = popularSlugs.map((s) => toolMap.get(s)).filter((t): t is Tool => !!t && !t.soon);

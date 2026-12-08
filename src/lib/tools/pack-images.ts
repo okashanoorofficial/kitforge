@@ -140,4 +140,30 @@ export const imageTools: Tool[] = [
     "Convert any image into ASCII characters, width you choose — print it, paste it, frame it.",
     [num("width", "Width in characters", 100, { min: 10, max: 400 }), sel("charset", "Character set", "standard", [["standard", "Standard .:-=+*#%@"], ["blocks", "Blocks ░▒▓█"], ["minimal", "Minimal .:oO"]]), chk("invert", "Invert brightness", false)],
     { output: "text", keywords: ["ascii art", "image to text", "ascii image"] }),
+
+
+  image("image-flip", "Flip Image", "Flip an image horizontally or vertically.",
+    "Mirror an image left-to-right or top-to-bottom.",
+    [sel("mode", "Direction", "horizontal", [["horizontal", "Horizontal"], ["vertical", "Vertical"], ["both", "Both"]])],
+    { output: "file", keywords: ["flip image", "mirror image", "flip horizontal"] }),
+
+  image("image-filters", "Image Filters", "Apply quick filters to a photo.",
+    "Apply grayscale, sepia, blur, brightness and contrast filters to an image.",
+    [sel("filter", "Filter", "grayscale", [["grayscale", "Grayscale"], ["sepia", "Sepia"], ["invert", "Invert"], ["warm", "Warm"], ["cool", "Cool"], ["dramatic", "Dramatic"]])],
+    { output: "file", keywords: ["image filters", "photo filter", "filter image"] }),
+
+  image("add-text-to-image", "Add Text to Image", "Write text on top of an image.",
+    "Overlay a caption or label on an image and export it.",
+    [txt("text", "Text", "Hello"), num("size", "Font size", 48, { min: 8, max: 200 }), colorOpt("color", "Color", "#ffffff"), sel("position", "Position", "bottom", [["bottom", "Bottom"], ["top", "Top"], ["center", "Center"]])],
+    { output: "file", keywords: ["add text to image", "image caption", "text overlay"] }),
+
+  image("image-metadata", "Image Metadata", "See image dimensions and file details.",
+    "Inspect an image's dimensions, type and file size in the browser.",
+    [],
+    { output: "info", keywords: ["image metadata", "image info", "image details", "exif"] }),
+
+  image("image-viewer", "Image Viewer", "Open and inspect an image.",
+    "View an image and see its basic details in the browser.",
+    [],
+    { output: "info", keywords: ["image viewer", "view image", "open image"] }),
 ];

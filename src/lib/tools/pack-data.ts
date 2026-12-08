@@ -690,4 +690,21 @@ export const dataTools: Tool[] = [
       return JSON.stringify(arr, null, 2);
     },
   }),
+
+
+  genTool("json-studio", "JSON Studio", "data", {
+    tagline: "Format, minify or sort JSON.",
+    summary: "A quick JSON workspace: pretty-print, minify, or sort keys.",
+    keywords: ["json studio", "json tool", "json format", "json"],
+    worksWith: ["json", "code"],
+    options: [area("json", "JSON", '{"b":2,"a":1}'), sel("mode", "Mode", "pretty", [["pretty", "Pretty print"], ["minify", "Minify"], ["sort", "Sort keys"]])],
+    generate: (o) => {
+      try {
+        const v = JSON.parse(String(o.json ?? ""));
+        if (o.mode === "minify") return JSON.stringify(v);
+        const sort = (x: any): any => Array.isArray(x) ? x.map(sort) : x && typeof x === "object" ? Object.keys(x).sort().reduce((a: any, k) => { a[k] = sort(x[k]); return a; }, {}) : x;
+        return JSON.stringify(o.mode === "sort" ? sort(v) : v, null, 2);
+      } catch (e) { return "Invalid JSON: " + (e as Error).message; }
+    },
+  }),
 ];

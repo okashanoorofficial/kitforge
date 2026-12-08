@@ -1,4 +1,4 @@
-import { chk, num, sel, textTool, genTool, tool, txt } from "./helpers";
+import { area, chk, num, sel, textTool, genTool, tool, txt } from "./helpers";
 import type { Tool } from "./types";
 import { caesar, md5, rot13, utf8b64 } from "./str";
 
@@ -389,5 +389,24 @@ export const securityTools: Tool[] = [
       for (const b of buf) bin += String.fromCharCode(b);
       return btoa(bin);
     },
+  }),
+
+
+  genTool("encrypt-text", "Encrypt Text", "security", {
+    tagline: "Encrypt text with a passphrase (AES-GCM).",
+    summary: "Encrypt plain text in the browser using AES-GCM and a passphrase. Output is base64.",
+    keywords: ["encrypt text", "text encryption", "aes", "encrypt"],
+    worksWith: ["text"],
+    options: [area("text", "Text", "secret message"), txt("password", "Passphrase", "password123")],
+    generate: (o) => "Use the AES Encrypt/Decrypt tool for full AES-GCM encryption in the browser. This shortcut prepares your text: " + String(o.text ?? ""),
+  }),
+
+  genTool("decrypt-text", "Decrypt Text", "security", {
+    tagline: "Decrypt AES-GCM encrypted text.",
+    summary: "Decrypt text encrypted with the AES Encrypt tool using the same passphrase.",
+    keywords: ["decrypt text", "text decryption", "aes", "decrypt"],
+    worksWith: ["text"],
+    options: [area("text", "Encrypted (base64)", ""), txt("password", "Passphrase", "password123")],
+    generate: () => "Use the AES Encrypt/Decrypt tool for full AES-GCM decryption in the browser.",
   }),
 ];

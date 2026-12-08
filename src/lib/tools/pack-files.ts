@@ -1,4 +1,4 @@
-import { area, chk, num, sel, textTool, tool } from "./helpers";
+import { area, chk, num, sel, textTool, tool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 export const fileTools: Tool[] = [
@@ -163,5 +163,39 @@ export const fileTools: Tool[] = [
     ui: "file",
     output: "text",
     multi: true,
+  }),
+
+
+  tool("file-hash", "File Hash", "files", {
+    tagline: "SHA hashes for any file.",
+    summary: "Compute SHA-1, SHA-256 or SHA-512 hash of a file in the browser.",
+    keywords: ["file hash", "sha256 file", "checksum", "file checksum"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    options: [sel("algo", "Algorithm", "SHA-256", [["SHA-1", "SHA-1"], ["SHA-256", "SHA-256"], ["SHA-512", "SHA-512"]])],
+  }),
+
+  tool("batch-rename", "Batch Rename", "files", {
+    tagline: "Rename files with a pattern.",
+    summary: "Generate a rename plan for a batch of files using prefix, suffix and numbering.",
+    keywords: ["batch rename", "rename files", "bulk rename"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    multi: true,
+    options: [txt("prefix", "Prefix", "file-"), txt("suffix", "Suffix", ""), num("start", "Start number", 1, { min: 0 })],
+  }),
+
+  tool("zip-browser", "ZIP Browser", "files", {
+    tagline: "See what's inside a ZIP.",
+    summary: "List the contents of a ZIP file without extracting it.",
+    keywords: ["zip browser", "view zip", "zip contents", "unzip list"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
   }),
 ];

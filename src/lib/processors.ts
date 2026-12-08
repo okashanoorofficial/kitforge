@@ -91,6 +91,22 @@ function extractPalette(img: HTMLImageElement, count: number): string[] {
 }
 
 async function processImage(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  // aliases
+  if (tool === "image-flip") tool = "flip-image";
+  if (tool === "image-filters") tool = "image-filter";
+  if (tool === "add-text-to-image") tool = "add-caption";
+  if (tool === "image-viewer") tool = "image-dimensions";
+  if (tool === "image-metadata") {
+    const img = await loadImage(files[0]);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    return { files: [], info: [
+      { label: "File", value: files[0].name },
+      { label: "Type", value: files[0].type || "unknown" },
+      { label: "Size", value: `${(files[0].size/1024).toFixed(1)} KB` },
+      { label: "Width", value: `${W} px` },
+      { label: "Height", value: `${H} px` },
+    ] };
+  }
   if (tool === "color-extractor") {
     const img = await loadImage(files[0]);
     const palette = extractPalette(img, Number(o.count ?? 6));
@@ -154,6 +170,45 @@ async function processImage(tool: string, files: File[], o: Record<string, any>)
     const isBatch = tool === "batch-images";
     if (outFormat === "auto") outFormat = (EXT[file.type] ?? "png") === "jpg" ? "jpeg" : EXT[file.type] ?? "png";
     const name = baseName(file.name) + (isBatch ? "" : "-kitforge");
+
+    if (tool === "flip-image") {
+      const mode = String(o.mode ?? "horizontal");
+      canvas = drawTo(W, H, (ctx) => {
+        ctx.save();
+        if (mode === "horizontal" || mode === "both") { ctx.translate(W, 0); ctx.scale(-1, 1); }
+        if (mode === "vertical" || mode === "both") { ctx.translate(0, H); ctx.scale(1, -1); }
+        ctx.drawImage(img, 0, 0, W, H);
+        ctx.restore();
+      });
+      results.push(await encode(canvas, "png", 92, name));
+      continue;
+    }
+    if (tool === "image-filter") {
+      const f = String(o.filter ?? "grayscale");
+      const filter = f === "grayscale" ? "grayscale(1)" : f === "sepia" ? "sepia(1)" : f === "invert" ? "invert(1)" : f === "warm" ? "sepia(0.35) saturate(1.4)" : f === "cool" ? "saturate(0.8) hue-rotate(20deg)" : f === "dramatic" ? "contrast(1.3) saturate(1.2) brightness(0.95)" : "none";
+      canvas = drawTo(W, H, (ctx) => { ctx.filter = filter; ctx.drawImage(img, 0, 0, W, H); });
+      results.push(await encode(canvas, "png", 92, name));
+      continue;
+    }
+    if (tool === "add-caption") {
+      const text = String(o.text ?? "");
+      const size = Math.max(8, Number(o.size ?? 48));
+      const color = String(o.color ?? "#ffffff");
+      const pos = String(o.position ?? "bottom");
+      canvas = drawTo(W, H, (ctx) => {
+        ctx.drawImage(img, 0, 0, W, H);
+        ctx.font = `bold ${size}px sans-serif`;
+        ctx.fillStyle = color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const y = pos === "top" ? size + 20 : pos === "center" ? H / 2 : H - size - 20;
+        ctx.shadowColor = "rgba(0,0,0,0.6)";
+        ctx.shadowBlur = 8;
+        ctx.fillText(text, W / 2, y, W - 40);
+      });
+      results.push(await encode(canvas, "png", 92, name));
+      continue;
+    }
 
     switch (tool) {
       case "image-compress":
@@ -459,6 +514,40 @@ async function processPdf(tool: string, files: File[], o: Record<string, any>): 
   const doc = await PDFDocument.load(await bytes(files[0]));
   const total = doc.getPageCount();
 
+  if (tool === "pdf-page-counter") {
+    return { files: [], info: [{ label: "File", value: files[0].name }, { label: "Pages", value: String(total) }, { label: "Size", value: `${(files[0].size/1024).toFixed(1)} KB` }] };
+  }
+
+  if (tool === "pdf-compare") {
+    const docB = await PDFDocument.load(await bytes(files[1] || files[0]));
+    const totalB = docB.getPageCount();
+    const aName = files[0].name; const bName = (files[1] || files[0]).name;
+    const aSize = files[0].size; const bSize = (files[1] || files[0]).size;
+    return { files: [], info: [
+      { label: "File A", value: aName },
+      { label: "Pages A", value: String(total) },
+      { label: "Size A", value: `${(aSize/1024).toFixed(1)} KB` },
+      { label: "File B", value: bName },
+      { label: "Pages B", value: String(totalB) },
+      { label: "Size B", value: `${(bSize/1024).toFixed(1)} KB` },
+      { label: "Same page count", value: total === totalB ? "Yes" : "No" },
+    ] };
+  }
+
+  if (tool === "pdf-word-counter") {
+    // Best-effort: extract visible text tokens from content streams
+    const raw = await files[0].text().catch(() => "");
+    const matches = raw.match(/\(([^)]{2,})\)\s*Tj/g) || [];
+    const text = matches.map((m: string) => m.replace(/^\(|\)\s*Tj$/g, "")).join(" ");
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    return { files: [], info: [
+      { label: "Pages", value: String(total) },
+      { label: "Words (extracted)", value: String(words) },
+      { label: "Characters (extracted)", value: String(text.length) },
+      { label: "Note", value: words ? "Best-effort extraction from text streams." : "No extractable text streams found (may be scanned/image PDF)." },
+    ], text: text || "" };
+  }
+
   if (tool === "pdf-info") {
     const sizes = doc.getPages().map((p, i) => ({ i: i + 1, w: Math.round(p.getWidth()), h: Math.round(p.getHeight()) }));
     const info = [
@@ -719,6 +808,42 @@ async function sha(algo: "SHA-1" | "SHA-256" | "SHA-512", buf: ArrayBuffer) {
 }
 
 async function processFile(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  if (tool === "file-hash") {
+    const algo = String(o.algo ?? "SHA-256");
+    const out: string[] = [];
+    for (const f of files) {
+      const h = await sha(algo as "SHA-1" | "SHA-256" | "SHA-512", await f.arrayBuffer());
+      out.push(`${f.name}\n  ${fmtSize(f.size)} · ${algo} ${h}`);
+    }
+    return { files: [], text: out.join("\n\n") };
+  }
+
+  if (tool === "batch-rename") {
+    const prefix = String(o.prefix ?? "");
+    const suffix = String(o.suffix ?? "");
+    const start = Number(o.start ?? 1);
+    const out = files.map((f, i) => {
+      const ext = f.name.includes(".") ? "." + f.name.split(".").pop() : "";
+      const base = f.name.replace(/\.[^.]+$/, "");
+      const next = `${prefix}${start + i}${suffix}${ext}`;
+      return `${f.name}  ->  ${next}`;
+    });
+    return { files: [], text: out.join("\n") || "No files provided." };
+  }
+
+  if (tool === "zip-browser") {
+    try {
+      // @ts-ignore - optional dep
+      const { default: JSZip } = await import("jszip");
+      const zip = await JSZip.loadAsync(await files[0].arrayBuffer());
+      const lines: string[] = [];
+      zip.forEach((path: string, entry: any) => { lines.push(`${entry.dir ? "dir " : "    "} ${path}`); });
+      return { files: [], text: lines.length ? lines.join("\n") : "ZIP is empty.", info: [{ label: "Entries", value: String(lines.length) }] };
+    } catch {
+      return { files: [], text: "ZIP browsing needs the jszip package to be available in this build." };
+    }
+  }
+
   if (tool === "file-to-base64") {
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const r = new FileReader();

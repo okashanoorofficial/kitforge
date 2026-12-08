@@ -89,4 +89,20 @@ export const pdfTools: Tool[] = [
     "Add a typed signature (your name in italic serif) above a line at the foot of every page — for forms that need a name, not ink.",
     [txt("name", "Name to sign with", "Your Name"), sel("position", "Position", "bottom-right", [["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"]]), num("size", "Font size", 20, { min: 10, max: 48 })],
     { output: "file", keywords: ["sign pdf", "pdf signature", "e sign"] }),
+
+
+  pdf("pdf-page-counter", "PDF Page Counter", "Count pages in a PDF.",
+    "See how many pages a PDF has, instantly in your browser.",
+    [],
+    { output: "text", keywords: ["pdf page count", "count pdf pages", "pdf pages"] }),
+
+  pdf("pdf-compare", "PDF Compare", "Compare two PDFs by basic info.",
+    "Compare page counts and sizes of two PDF files.",
+    [],
+    { output: "text", keywords: ["compare pdf", "pdf compare", "pdf diff"], multi: true }),
+
+  pdf("pdf-word-counter", "PDF Word Counter", "Count words in a PDF.",
+    "Get a quick word and character count from a PDF's text content (when extractable).",
+    [],
+    { output: "text", keywords: ["pdf word count", "count words pdf", "pdf words"] }),
 ];

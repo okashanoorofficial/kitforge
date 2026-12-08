@@ -114,4 +114,24 @@ export const mediaTools: Tool[] = [
     [num("volume", "Volume", 0.8, { min: 0, max: 2, step: 0.05 })],
     { output: "file", keywords: ["audio volume", "change volume", "audio gain", "audio quieter", "audio louder"] },
   ),
+
+  media(
+    "audio-normalize",
+    "Audio Normalizer",
+    "Peak-normalise the audio to 0.9.",
+    "Loudness-normalise an audio file so its peak hits a target level, and save it as WAV.",
+    ["audio"],
+    [],
+    { output: "file", keywords: ["audio normalize", "audio normalise", "audio loudness", "audio peak normalize"] },
+  ),
+
+  media(
+    "audio-mono",
+    "Stereo to Mono",
+    "Collapse stereo into one channel.",
+    "Mix a stereo file down to a single mono channel and save it as WAV.",
+    ["audio"],
+    [],
+    { output: "file", keywords: ["stereo to mono", "audio mono", "mono mix"] },
+  ),
 ];

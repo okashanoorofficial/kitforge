@@ -1702,4 +1702,18 @@ export const developerTools: Tool[] = [
       return `${d.toISOString()}`;
     },
   }),
+
+  genTool("git-branch-name", "Git Branch Name Generator", "developer", {
+    tagline: "feature/slug-from-ticket style branch names.",
+    summary: "Turn a ticket id or idea into a clean, GitHub-safe branch name.",
+    keywords: ["git branch", "branch name", "branch generator", "feature branch"],
+    worksWith: ["code"],
+    options: [txt("ticket", "Ticket / idea (e.g. PROJ-123 or add dark mode)", "PROJ-123"), sel("type", "Type", "feature", [["feature", "feature"], ["fix", "fix"], ["chore", "chore"], ["docs", "docs"], ["refactor", "refactor"]])],
+    generate: (o) => {
+      const raw = String(o.ticket ?? "").trim().toUpperCase();
+      const slug = raw.replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+      const prefix = String(o.type ?? "feature");
+      return slug ? `${prefix}/${slug}` : `${prefix}/update-stuff`;
+    },
+  }),
 ];

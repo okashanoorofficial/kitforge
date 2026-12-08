@@ -646,4 +646,30 @@ export const designTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  genTool("neumorphism-generator", "Neumorphism Generator", "design", {
+    tagline: "Soft UI with dual shadows.",
+    summary: "Generate neumorphism-style components with light and dark inset shadows.",
+    keywords: ["neumorphism", "soft ui", "css design", "neu"],
+    worksWith: ["code", "color", "none"],
+    options: [colorOpt("bg", "Background", "#e0e5ec"), colorOpt("fg", "Foreground", "#4b5563"), num("radius", "Radius", 16, { min: 0, max: 40 })],
+    generate: (o) => {
+      const c = (x: string) => x;
+      return [
+        `.neu-card {`,
+        `  background: ${c(o.bg)};`,
+        `  color: ${c(o.fg)};`,
+        `  border-radius: ${o.radius}px;`,
+        `  box-shadow: 8px 8px 16px rgba(0, 0, 0, 0.18), -8px -8px 16px rgba(255, 255, 255, 0.6);`,
+        `}`,
+        ``,
+        `.neu-btn {`,
+        `  background: ${c(o.bg)};`,
+        `  color: ${c(o.fg)};`,
+        `  border-radius: ${o.radius}px;`,
+        `  box-shadow: 6px 6px 12px rgba(0, 0, 0, 0.18), -6px -6px 12px rgba(255, 255, 255, 0.6);`,
+        `}`,
+      ].join("\n");
+    },
+  }),
 ];

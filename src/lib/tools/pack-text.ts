@@ -976,4 +976,25 @@ export const textTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  genTool("markdown-toc", "Markdown TOC Generator", "text", {
+    tagline: "A table of contents from your headings.",
+    summary: "Scan Markdown headings and generate a linked table of contents.",
+    keywords: ["markdown toc", "table of contents", "markdown", "headings", "toc"],
+    worksWith: ["text", "code"],
+    options: [num("depth", "Max heading level", 3, { min: 1, max: 6 })],
+    generate: (o) => {
+      const src = String(o.text ?? "# Title\n\n## Section A\n\ntext\n\n### Deeper");
+      const depth = Math.max(1, Math.min(6, Math.round(Number(o.depth) || 3)));
+      const hs = src.split("\n").map((l) => l.match(/^(#{1,6})\s+(.*)/)).filter(Boolean) as string[][];
+      const out: string[] = [];
+      for (const [hashes, text] of hs) {
+        const level = hashes.length;
+        if (level > depth) continue;
+        const id = text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
+        out.push(`${"#".repeat(level)} ${text}  ->  #${id}`);
+      }
+      return out.length ? out.join("\n") : "No headings found.";
+    },
+  }),
 ];

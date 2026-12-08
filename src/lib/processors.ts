@@ -1151,6 +1151,45 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
+  if (tool === "normalize-audio") {
+    const buffer = await decodeAudio(file);
+    const OfflineCtx = window.OfflineAudioContext;
+    let peak = 0;
+    for (let c = 0; c < buffer.numberOfChannels; c++) {
+      const d = buffer.getChannelData(c);
+      for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+    }
+    const offline = new OfflineCtx(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+    const source = offline.createBufferSource();
+    source.buffer = buffer;
+    const g = offline.createGain();
+    g.gain.value = peak > 0 ? 0.9 / peak : 1;
+    source.connect(g);
+    g.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    const blob = encodeWav(rendered, 0, 0);
+    return {
+      files: [{ name: `${baseName(file.name)}-normalized.wav`, blob }],
+      info: [{ label: "Peak", value: peak.toFixed(4) }],
+    };
+  }
+
+  if (tool === "stereo-to-mono") {
+    const buffer = await decodeAudio(file);
+    const len = buffer.length;
+    const dst = new Float32Array(len);
+    const n = Math.max(1, buffer.numberOfChannels);
+    for (let i = 0; i < len; i++) { let acc = 0; for (let c = 0; c < n; c++) acc += buffer.getChannelData(c)[i]; dst[i] = acc / n; }
+    const out = new AudioBuffer({ numberOfChannels: 1, length: len, sampleRate: buffer.sampleRate });
+    out.getChannelData(0).set(dst);
+    const blob = encodeWav(out, 0, 0);
+    return {
+      files: [{ name: `${baseName(file.name)}-mono.wav`, blob }],
+      info: [{ label: "Channels", value: "stereo -> mono" }],
+    };
+  }
+
   // audio-waveform
   const buffer = await decodeAudio(file);
   const width = Math.max(200, Math.min(4000, Number(o.width ?? 1200)));
@@ -1192,7 +1231,7 @@ export async function runProcessor(tool: string, files: File[], opts: Record<str
   if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
   if (tool === "zip-extract") return processZip(tool, files, opts);
   if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
-  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "audio-volume") return processMedia(tool, files, opts);
+  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "audio-volume" || tool === "normalize-audio" || tool === "stereo-to-mono") return processMedia(tool, files, opts);
   return processImage(tool, files, opts);
 }
 

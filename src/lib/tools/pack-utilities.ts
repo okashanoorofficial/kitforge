@@ -1842,4 +1842,68 @@ export const utilityTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  textTool("working-days", "Working Days Calculator", "utilities", {
+    tagline: "Business days between two dates.",
+    summary: "Count working days (Mon-Fri) between two dates, optionally skipping a holiday list.",
+    keywords: ["working days", "business days", "working day", "weekdays"],
+    worksWith: ["text"],
+    options: [num("from", "From (unix seconds)", 1735689600, { min: 0 }), num("to", "To (unix seconds)", 1767225600, { min: 0 }), txt("holidays", "Holidays (comma separated dates, optional)", "")],
+    run: (s, o) => {
+      const from = new Date(Number(o.from) * 1000);
+      const to = new Date(Number(o.to) * 1000);
+      const holidays = String(o.holidays ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+      let count = 0;
+      const cur = new Date(from);
+      while (cur <= to) {
+        const dow = cur.getDay();
+        const hol = holidays.includes(cur.toDateString());
+        if (dow >= 1 && dow <= 5 && !hol) count++;
+        cur.setDate(cur.getDate() + 1);
+      }
+      return [
+        `Working days  ${count}`,
+        `From          ${from.toDateString()}`,
+        `To            ${to.toDateString()}`,
+        holidays.length ? `Holidays      ${holidays.join(", ")}` : "Holidays      none",
+      ].join("\n");
+    },
+  }),
+
+  textTool("relative-time", "Relative Time", "utilities", {
+    tagline: "Dates in human terms.",
+    summary: "Format a date as relative time from today — minutes, hours, days, months or years.",
+    keywords: ["relative time", "human date", "time ago", "age"],
+    worksWith: ["text"],
+    options: [num("ts", "Timestamp (unix seconds)", Math.floor(Date.now() / 1000), { min: 0 })],
+    run: (_s, o) => {
+      const d = new Date(Number(o.ts) * 1000);
+      const diff = Date.now() - d.getTime();
+      const mins = Math.floor(diff / 60000);
+      const hours = Math.floor(mins / 60);
+      const days = Math.floor(hours / 24);
+      const months = Math.floor(days / 30);
+      const years = Math.floor(days / 365);
+      const out = days < 1 ? `${Math.max(0, mins)} minutes ago` : days < 30 ? `${days} days ago` : months < 12 ? `${months} months ago` : `${years} years ago`;
+      return [
+        `Date          ${d.toISOString()}`,
+        `Relative      ${out}`,
+        `Days          ${days}`,
+        `Hours         ${hours}`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("iso-8601-formatter", "ISO 8601 Formatter", "utilities", {
+    tagline: "Dates as clean ISO strings.",
+    summary: "Format timestamps as ISO 8601 UTC strings with milliseconds or without.",
+    keywords: ["iso 8601", "iso8601", "timestamp", "datetime", "utc"],
+    worksWith: ["code", "none"],
+    options: [num("ts", "Timestamp (unix seconds)", Math.floor(Date.now() / 1000), { min: 0 }), chk("ms", "Include milliseconds", false)],
+    generate: (o) => {
+      const d = new Date(Number(o.ts) * 1000);
+      const iso = o.ms ? d.toISOString() : d.toISOString().replace(/\.\d{3}Z$/, "Z");
+      return iso;
+    },
+  }),
 ];

@@ -1775,4 +1775,46 @@ export const developerTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  genTool("query-string-builder", "Query String Builder", "developer", {
+    tagline: "Pairs to a query string in one click.",
+    summary: "Turn key/value pairs into a formatted URL query string, ready for the browser or fetch.",
+    keywords: ["query string", "query builder", "url params", "query"],
+    worksWith: ["code", "none"],
+    options: [txt("pairs", "Pairs (key=value, one per line)", "q=hello&lang=en&debug=true")],
+    generate: (o) => {
+      const pairs = String(o.pairs ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+        const i = l.indexOf("=");
+        const k = i < 0 ? l : l.slice(0, i);
+        const v = i < 0 ? "" : l.slice(i + 1);
+        return `${encodeURIComponent(k)}=${encodeURIComponent(v)}`;
+      });
+      return pairs.length ? `?${pairs.join("&")}` : "";
+    },
+  }),
+
+  genTool("query-string-parser", "Query String Parser", "developer", {
+    tagline: "A query string back into pairs.",
+    summary: "Split a query string into decoded key/value pairs you can loop over.",
+    keywords: ["query string", "query parser", "url params", "parse query"],
+    worksWith: ["code", "none"],
+    options: [txt("qs", "Query string", "q=hello&lang=en&debug=true")],
+    generate: (o) => {
+      const qs = String(o.qs ?? "").replace(/^\?/, "");
+      if (!qs) return "Nothing to parse.";
+      const pairs = new URLSearchParams(qs).entries();
+      const out: string[] = [];
+      for (const [k, v] of pairs) out.push(`  { key: "${k}", value: "${v}" }`);
+      return out.length ? out.join(",\n") : "No pairs found.";
+    },
+  }),
+
+  genTool("px-to-rem", "PX to REM Converter", "developer", {
+    tagline: "Pixels to root-relative ems.",
+    summary: "Convert pixel values to rem with a configurable root font size.",
+    keywords: ["px to rem", "rem", "font size", "css"],
+    worksWith: ["code", "color", "none"],
+    options: [num("px", "Pixels", 16, { min: 0, max: 200 }), num("root", "Root font size", 16, { min: 8, max: 32 })],
+    generate: (o) => `1rem = ${o.root}px\n\n${Number(o.px)}px = ${(Number(o.px) / Number(o.root)).toFixed(4)}rem`,
+  }),
 ];

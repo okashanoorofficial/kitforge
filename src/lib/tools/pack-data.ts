@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import yaml from "js-yaml";
 import { chk, num, sel, textTool, txt } from "./helpers";
 import type { Tool } from "./types";
 
@@ -207,6 +208,222 @@ export const dataTools: Tool[] = [
       };
       walk(JSON.parse(s), "");
       return JSON.stringify(out, null, 2);
+    }),
+  }),
+
+  textTool("csv-to-tsv", "CSV to TSV", "data", {
+    tagline: "Comma-separated in, tab-separated out.",
+    summary: "Convert CSV to tab-separated values so it pastes cleanly into spreadsheets and Linux tools.",
+    keywords: ["csv to tsv", "tab separated"],
+    worksWith: ["csv", "text"],
+    options: [chk("header", "Keep header row", true)],
+    run: (s, o) => safe(() => Papa.unparse(parse(s).data, { delimiter: "\t", header: !!o.header })),
+  }),
+
+  textTool("tsv-to-csv", "TSV to CSV", "data", {
+    tagline: "Tab-separated in, proper CSV out.",
+    summary: "Convert tab-separated values (pasted from Excel or Sheets) into clean CSV with quoting.",
+    keywords: ["tsv to csv", "tab separated"],
+    worksWith: ["csv", "text"],
+    options: [chk("header", "First row is a header", true)],
+    run: (s, o) => safe(() => {
+      const res = Papa.parse(s.trim(), { delimiter: "\t", header: !!o.header, skipEmptyLines: true, dynamicTyping: true });
+      return Papa.unparse(res.data as any, { header: !!o.header, columns: o.header ? res.meta.fields : undefined });
+    }),
+  }),
+
+  textTool("csv-to-markdown", "CSV to Markdown Table", "data", {
+    tagline: "A spreadsheet table, ready for your README.",
+    summary: "Convert CSV into a GitHub-flavoured Markdown table with escaped pipes.",
+    keywords: ["csv to markdown", "markdown table"],
+    worksWith: ["csv", "code", "text"],
+    run: (s) => safe(() => {
+      const res = parse(s);
+      const cols = res.meta.fields ?? [];
+      if (!cols.length) return "";
+      const esc = (v: any) => String(v ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+      const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
+      return [line(cols), line(cols.map(() => "---")), ...res.data.map((r) => line(cols.map((c) => esc(r[c]))))].join("\n");
+    }),
+  }),
+
+  textTool("json-lines-converter", "JSON Lines Converter", "data", {
+    tagline: "JSONL (one object per line) ↔ JSON array.",
+    summary: "Convert between JSON Lines — one JSON object per line, as in logs and datasets — and a regular JSON array.",
+    keywords: ["jsonl", "json lines", "ndjson"],
+    worksWith: ["json", "code", "text"],
+    options: [sel("mode", "Direction", "toArray", [["toArray", "JSON Lines → Array"], ["toLines", "Array → JSON Lines"]])],
+    placeholder: '{"a":1}\n{"a":2}',
+    run: (s, o) => safe(() => {
+      if (o.mode === "toLines") {
+        const v = JSON.parse(s);
+        const arr = Array.isArray(v) ? v : [v];
+        return arr.map((x) => JSON.stringify(x)).join("\n");
+      }
+      const rows = s.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+      return JSON.stringify(rows, null, 2);
+    }),
+  }),
+
+  textTool("json-array-dedupe", "JSON Array Dedupe", "data", {
+    tagline: "Remove duplicate items from a JSON array.",
+    summary: "Deduplicate a JSON array by exact value, or by the value of one field when items are objects.",
+    keywords: ["dedupe json array", "unique json"],
+    worksWith: ["json", "code"],
+    options: [txt("key", "Dedupe by field (objects; blank = whole item)", "")],
+    run: (s, o) => safe(() => {
+      const v = JSON.parse(s);
+      if (!Array.isArray(v)) throw new Error("Top-level value must be an array.");
+      const seen = new Set<string>();
+      const out = v.filter((item) => {
+        const key = String(o.key ?? "").trim()
+          ? JSON.stringify(item && typeof item === "object" ? (item as any)[String(o.key).trim()] : item)
+          : JSON.stringify(item);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return JSON.stringify(out, null, 2);
+    }),
+  }),
+
+  textTool("json-filter-keys", "JSON Key Filter", "data", {
+    tagline: "Keep or drop chosen keys from objects.",
+    summary: "Keep only a list of keys — or remove them — at the top level of a JSON object or each object in an array.",
+    keywords: ["filter json keys", "pick keys", "omit keys"],
+    worksWith: ["json", "code"],
+    options: [txt("keys", "Keys (comma separated)", "name, email"), sel("mode", "Mode", "keep", [["keep", "Keep only these"], ["remove", "Remove these"]])],
+    run: (s, o) => safe(() => {
+      const keys = String(o.keys ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const apply = (item: any) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+        const out: Record<string, any> = {};
+        for (const [k, v] of Object.entries(item)) {
+          const has = keys.includes(k);
+          if (o.mode === "keep" ? has : !has) out[k] = v;
+        }
+        return out;
+      };
+      const v = JSON.parse(s);
+      return JSON.stringify(Array.isArray(v) ? v.map(apply) : apply(v), null, 2);
+    }),
+  }),
+
+  textTool("csv-transpose", "CSV Transpose", "data", {
+    tagline: "Swap rows and columns around.",
+    summary: "Transpose a CSV table: rows become columns and columns become rows, padding short rows with blanks.",
+    keywords: ["transpose csv", "swap rows columns"],
+    worksWith: ["csv", "text"],
+    run: (s) => safe(() => {
+      const res = Papa.parse(s.trim(), { header: false, skipEmptyLines: true });
+      const grid = res.data as string[][];
+      const cols = Math.max(...grid.map((r) => r.length), 0);
+      const out: string[][] = Array.from({ length: cols }, (_, c) => grid.map((r) => r[c] ?? ""));
+      return Papa.unparse(out);
+    }),
+  }),
+
+  textTool("csv-concat", "CSV Concatenate", "data", {
+    tagline: "Stack two CSVs into one.",
+    summary: "Concatenate two CSV documents (separated by a line with just ---), aligning columns by header name.",
+    keywords: ["merge csv", "combine csv", "append csv"],
+    worksWith: ["csv", "text"],
+    placeholder: "a,b\n1,2\n---\na,b\n3,4",
+    run: (s) => safe(() => {
+      const parts = s.split(/^---$/m);
+      if (parts.length < 2) return "Separate the two CSVs with a line containing only ---.";
+      const parsed = parts.map((p) => parse(p.trim()));
+      const cols: string[] = [];
+      for (const p of parsed) for (const c of p.meta.fields ?? []) if (!cols.includes(c)) cols.push(c);
+      const rows = parsed.flatMap((p) => p.data.map((r) => Object.fromEntries(cols.map((c) => [c, r[c] ?? ""]))));
+      return Papa.unparse(rows, { columns: cols });
+    }),
+  }),
+
+  textTool("csv-head-tail", "CSV Head & Tail", "data", {
+    tagline: "The first or last N rows of a CSV.", 
+    summary: "Extract the first (head) or last (tail) rows of a CSV, keeping the header intact.",
+    keywords: ["csv head", "csv tail", "first rows csv"],
+    worksWith: ["csv", "text"],
+    options: [sel("mode", "Take", "head", [["head", "First rows (head)"], ["tail", "Last rows (tail)"]]), num("n", "How many", 10, { min: 1, max: 100000 })],
+    run: (s, o) => safe(() => {
+      const res = parse(s);
+      const n = Math.max(0, Math.floor(Number(o.n ?? 10)));
+      const rows = o.mode === "tail" ? res.data.slice(-n) : res.data.slice(0, n);
+      return Papa.unparse(rows, { columns: res.meta.fields });
+    }),
+  }),
+
+  textTool("json-to-sql", "JSON to SQL INSERT", "data", {
+    tagline: "Turn a JSON array into INSERT statements.", 
+    summary: "Convert a JSON array of objects into SQL INSERT statements for a table of your naming.",
+    keywords: ["json to sql", "insert statements from json"],
+    worksWith: ["json", "code", "text"],
+    options: [txt("table", "Table name", "my_table"), chk("create", "Include CREATE TABLE", false)],
+    run: (s, o) => safe(() => {
+      const v = JSON.parse(s);
+      const rows = (Array.isArray(v) ? v : [v]).filter((r) => r && typeof r === "object");
+      if (!rows.length) return "";
+      const cols: string[] = [];
+      rows.forEach((r) => Object.keys(r).forEach((k) => { if (!cols.includes(k)) cols.push(k); }));
+      const q = (x: any) => (x === null || x === undefined ? "NULL" : typeof x === "number" || typeof x === "boolean" ? String(x) : `'${String(x).replace(/'/g, "''")}'`);
+      const head = o.create ? `CREATE TABLE ${o.table} (\n${cols.map((c) => `  ${c} TEXT`).join(",\n")}\n);\n\n` : "";
+      return head + rows.map((r) => `INSERT INTO ${o.table} (${cols.join(", ")}) VALUES (${cols.map((c) => q(r[c])).join(", ")});`).join("\n");
+    }),
+  }),
+
+  textTool("yaml-to-csv", "YAML to CSV", "data", {
+    tagline: "A list of YAML objects becomes a table.", 
+    summary: "Convert a YAML sequence of objects into CSV with automatic column detection.",
+    keywords: ["yaml to csv", "convert yaml"],
+    worksWith: ["code", "csv", "text"],
+    run: (s) => safe(() => {
+      const v = yaml.load(s) as any;
+      const rows = (Array.isArray(v) ? v : [v]).filter((r) => r && typeof r === "object");
+      if (!rows.length) return "";
+      const cols: string[] = [];
+      rows.forEach((r) => Object.keys(r).forEach((k) => { if (!cols.includes(k)) cols.push(k); }));
+      return Papa.unparse({
+        fields: cols,
+        data: rows.map((r) => cols.map((c) => {
+          const x = r[c];
+          return x && typeof x === "object" ? JSON.stringify(x) : x ?? "";
+        })),
+      });
+    }),
+  }),
+
+  textTool("csv-to-yaml", "CSV to YAML", "data", {
+    tagline: "A table becomes a YAML list of objects.", 
+    summary: "Convert CSV into YAML — a sequence of objects, one per row.",
+    keywords: ["csv to yaml", "convert csv"],
+    worksWith: ["csv", "code", "text"],
+    run: (s) => safe(() => yaml.dump(parse(s).data, { indent: 2, lineWidth: 120 })),
+  }),
+
+  textTool("xml-to-csv", "XML to CSV", "data", {
+    tagline: "Rows of repeated XML elements become a table.", 
+    summary: "Convert XML whose root contains repeated elements (like <item> rows) into CSV, using child tags as columns.",
+    keywords: ["xml to csv", "convert xml table"],
+    worksWith: ["code", "csv", "text"],
+    run: (s) => safe(() => {
+      if (typeof DOMParser === "undefined") return "XML parsing needs a browser window.";
+      const doc = new DOMParser().parseFromString(s, "text/xml");
+      if (doc.querySelector("parsererror")) throw new Error("That does not look like valid XML.");
+      const root = doc.documentElement;
+      const rowEls = Array.from(root.children);
+      if (!rowEls.length) return "";
+      const cols: string[] = [];
+      for (const row of rowEls) for (const child of Array.from(row.children)) if (!cols.includes(child.tagName)) cols.push(child.tagName);
+      const withText = cols.length === 0;
+      const rows = rowEls.map((row) => {
+        const obj: Record<string, string> = {};
+        if (withText) obj.value = (row.textContent ?? "").trim();
+        for (const child of Array.from(row.children)) obj[child.tagName] = (child.textContent ?? "").trim();
+        return obj;
+      });
+      const finalCols = withText ? ["value"] : cols;
+      return Papa.unparse(rows.map((r) => finalCols.map((c) => r[c] ?? "")), { header: true, columns: finalCols });
     }),
   }),
 ];

@@ -247,4 +247,26 @@ ${buttons}
       return hits.map(([p, t, s]) => `${p.padEnd(18)} ${t.padEnd(28)} ${s}`).join("\n") + "\n\nPlatforms adjust sizes occasionally — if an upload crops, check the platform's current spec.";
     },
   }),
+
+  textTool("hashtag-formatter", "Hashtag Formatter", "social", {
+    tagline: "Clean, consistent hashtags.",
+    summary: "Normalise a raw hashtag pile into a tidy lowercase list with single hashes and no repeats.",
+    keywords: ["hashtag formatter", "hashtag", "social", "twitter"],
+    worksWith: ["text"],
+    options: [sel("style", "Style", "clean", [["clean", "Clean lowercase"], ["caps", "Platform caps"], ["camel", "Camel case"]])],
+    run: (s, o) => {
+      const tags = String(s).toUpperCase().split(/[^A-Za-z0-9_]+/).filter(Boolean);
+      const norm = (list: string[]) => {
+        const seen = new Set<string>();
+        const out: string[] = [];
+        for (const t of list) { const k = String(t).replace(/^#+/, "").toLowerCase(); if (!k || seen.has(k)) continue; seen.add(k); out.push("#" + k); }
+        return out.join(" ");
+      };
+      const all = String(s).toUpperCase().split(/[^A-Za-z0-9_]+/).filter(Boolean);
+      const lowered = String(s).toLowerCase().split(/[^a-z0-9_]+/).filter(Boolean);
+      const camel = String(s).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+      if (o.style === "camel") return norm(camel);
+      return norm(o.style === "caps" ? all : lowered);
+    },
+  }),
 ];

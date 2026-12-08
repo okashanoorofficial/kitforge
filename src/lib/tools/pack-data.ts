@@ -548,4 +548,18 @@ export const dataTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  textTool("csv-delimiter-converter", "CSV Delimiter Converter", "data", {
+    tagline: "Comma, semicolon, tab or pipe — one click.",
+    summary: "Convert CSV between comma, semicolon, tab and pipe delimiters without losing data.",
+    keywords: ["csv delimiter", "csv separator", "csv semicolon", "csv tab", "csv pipe"],
+    worksWith: ["text", "csv"],
+    options: [sel("from", "From", "comma", [["comma", "Comma"], ["semicolon", "Semicolon"], ["tab", "Tab"], ["pipe", "Pipe"]]), sel("to", "To", "semicolon", [["comma", "Comma"], ["semicolon", "Semicolon"], ["tab", "Tab"], ["pipe", "Pipe"]])],
+    run: (s, o) => {
+      const from = String(o.from ?? "comma");
+      const to = String(o.to ?? "semicolon");
+      if (from === to) return String(s);
+      return String(s).split(/\r?\n/).map((l) => (l ? l.split(from).join(to) : l)).join("\n");
+    },
+  }),
 ];

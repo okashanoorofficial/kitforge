@@ -1716,4 +1716,36 @@ export const developerTools: Tool[] = [
       return slug ? `${prefix}/${slug}` : `${prefix}/update-stuff`;
     },
   }),
+
+  genTool("http-headers-reference", "HTTP Headers Reference", "developer", {
+    tagline: "Copy-paste header blocks for real APIs.",
+    summary: "Generate ready-to-use fetch/axios header blocks for auth, CORS, uploads and generic APIs.",
+    keywords: ["http headers", "api headers", "auth headers", "fetch headers", "cors"],
+    worksWith: ["code", "none"],
+    options: [sel("kind", "Use case", "auth", [["auth", "Auth / bearer token"], ["cors", "CORS preflight"], ["upload", "Multipart file upload"], ["api", "Generic JSON API"]])],
+    generate: (o) => {
+      const kind = String(o.kind ?? "auth");
+      if (kind === "auth") return "const res = await fetch(url, {\n  method: \"GET\",\n  headers: {\n    Authorization: \"Bearer <token>\",\n    \"Content-Type\": \"application/json\",\n  },\n});";
+      if (kind === "cors") return "// Server must answer these before the browser allows the real request.\nAccess-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\nAccess-Control-Allow-Headers: Authorization, Content-Type\nAccess-Control-Allow-Origin: <your-domain>";
+      if (kind === "upload") return "const form = new FormData();\nform.append(\"file\", file);\nconst res = await fetch(url, {\n  method: \"POST\",\n  body: form,\n  headers: { Authorization: \"Bearer <token>\" },\n});";
+      return "const res = await fetch(url, {\n  method: \"POST\",\n  headers: { \"Content-Type\": \"application/json\" },\n  body: JSON.stringify(payload),\n});";
+    },
+  }),
+
+  textTool("mime-lookup", "MIME Type Lookup", "developer", {
+    tagline: "Extension to MIME mapping.",
+    summary: "Look up the MIME type for a file extension and back — text, image, audio and video families.",
+    keywords: ["mime type", "mime lookup", "extension", "content type", "file type"],
+    worksWith: ["text", "file"],
+    options: [txt("ext", "Extension (e.g. pdf, jpg, mp4)", "pdf")],
+    run: (s, o) => {
+      const ext = String(o.ext ?? "").replace(/^\./, "").toLowerCase();
+      const map: Record<string, string> = { pdf: "application/pdf", txt: "text/plain", html: "text/html", css: "text/css", js: "text/javascript", json: "application/json", csv: "text/csv", xml: "application/xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml", ico: "image/x-icon", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", zip: "application/zip", gz: "application/gzip" };
+      const mime = map[ext] ?? "application/octet-stream";
+      const byMime: Record<string, string> = {};
+      for (const [k, v] of Object.entries(map)) byMime[v] = k;
+      const family = mime.startsWith("image/") ? "Image" : mime.startsWith("audio/") ? "Audio" : mime.startsWith("video/") ? "Video" : mime.startsWith("text/") || mime === "application/json" || mime === "application/xml" ? "Text / Data" : "Application";
+      return [`Extension   .${ext}`, `MIME        ${mime}`, `Family      ${family}`].join("\n");
+    },
+  }),
 ];

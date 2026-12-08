@@ -1,4 +1,5 @@
 import { chk, num, sel, textTool, genTool, txt } from "./helpers";
+import { formatTimeInZone, zonedWallTimeToDate } from "./str";
 import type { Tool } from "./types";
 
 type UnitTable = { base: string; units: Record<string, number> };
@@ -16,6 +17,9 @@ const FACTORIES: Record<string, { name: string; description: string; table: Unit
   pressure: { name: "Pressure", description: "pascals, bar, psi and atmospheres.", table: tbl([["Pa", 1], ["kPa", 1000], ["bar", 100000], ["atm", 101325], ["psi", 6894.757], ["mmHg", 133.322]]) },
   energy: { name: "Energy", description: "joules, calories, watt-hours and BTU.", table: tbl([["J", 1], ["kJ", 1000], ["cal", 4.184], ["kcal", 4184], ["Wh", 3600], ["kWh", 3600000], ["BTU", 1055.056]]) },
   angle: { name: "Angle", description: "degrees, radians, gradians and turns.", table: tbl([["deg", 1], ["rad", 57.29578], ["grad", 0.9], ["turn", 360]]) },
+  frequency: { name: "Frequency", description: "hertz to terahertz.", table: tbl([["Hz", 1], ["kHz", 1e3], ["MHz", 1e6], ["GHz", 1e9], ["THz", 1e12]]) },
+  power: { name: "Power", description: "watts, horsepower and BTU per hour.", table: tbl([["W", 1], ["kW", 1000], ["MW", 1e6], ["hp", 745.6999], ["BTU/h", 0.293071]]) },
+  torque: { name: "Torque", description: "newton-metres and pound-feet.", table: tbl([["Nm", 1], ["lbf·ft", 1.35582], ["lbf·in", 0.112985], ["kgf·m", 9.80665]]) },
 };
 
 const converter = (key: string): Tool => {
@@ -314,6 +318,794 @@ export const utilityTools: Tool[] = [
     run: (_, o) => {
       const total = Number(o.hours) * Number(o.weeks);
       return `Hourly     ${money(Number(o.salary) / Math.max(1, total))}\nDaily      ${money((Number(o.salary) / Math.max(1, total)) * (Number(o.hours) / 5))}\nWeekly     ${money(Number(o.salary) / Math.max(1, Number(o.weeks)))}\nMonthly    ${money(Number(o.salary) / 12)}`;
+    },
+  }),
+
+  textTool("fuel-economy-converter", "Fuel Economy Converter", "utilities", {
+    tagline: "MPG, litres per 100 km and km per litre, both ways.",
+    summary: "Convert fuel economy between US MPG, UK MPG, litres per 100 km and kilometres per litre.",
+    keywords: ["fuel economy", "mpg to liters", "l/100km converter"],
+    worksWith: ["none"],
+    options: [num("value", "Value", 30), sel("unit", "Unit", "mpgUS", [["mpgUS", "Miles / US gallon"], ["mpgUK", "Miles / UK gallon"], ["l100", "Litres / 100 km"], ["kmL", "km / litre"]])],
+    run: (_, o) => {
+      const v = Number(o.value);
+      if (!v || v <= 0) return "Enter a positive value.";
+      const l100 = o.unit === "l100" ? v : o.unit === "mpgUS" ? 235.215 / v : o.unit === "mpgUK" ? 282.481 / v : 100 / v;
+      const mpgUS = 235.215 / l100;
+      const mpgUK = mpgUS * 1.20095;
+      const kmL = 100 / l100;
+      const f = (n: number) => Number(n.toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 4 });
+      return [`US MPG        ${f(mpgUS)}`, `UK MPG        ${f(mpgUK)}`, `Litres/100km  ${f(l100)}`, `km per litre  ${f(kmL)}`].join("\n");
+    },
+  }),
+
+  textTool("shoe-size-converter", "Shoe Size Converter", "utilities", {
+    tagline: "US, UK, EU and centimetres — approximately.",
+    summary: "Convert a shoe size between US, UK, EU and foot length in centimetres. Sizes vary by brand, so treat this as a guide.",
+    keywords: ["shoe size converter", "us to eu shoe size"],
+    worksWith: ["none"],
+    options: [num("size", "US size", 10, { step: 0.5 }), sel("kind", "For", "men", [["men", "Men"], ["women", "Women"]])],
+    run: (_, o) => {
+      const us = Number(o.size);
+      const uk = o.kind === "men" ? us - 0.5 : us - 2.5;
+      const eu = o.kind === "men" ? us + 33.5 + (us % 1 === 0.5 ? 0.5 : 0) : us + 31 + (us % 1 === 0.5 ? 0.5 : 0);
+      const cm = o.kind === "men" ? 20.4 + us * 0.67 : 19.4 + us * 0.67;
+      const half = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+      return `UK size      ${half(uk)}\nEU size      ${half(eu)}\nFoot length  ≈ ${cm.toFixed(1)} cm`;
+    },
+  }),
+
+  textTool("simple-interest", "Simple Interest Calculator", "utilities", {
+    tagline: "Interest without compounding, plus the yearly breakdown.",
+    summary: "Calculate simple interest from principal, rate and years, with a year-by-year table.",
+    keywords: ["simple interest", "interest calculator"],
+    worksWith: ["none"],
+    options: [num("principal", "Principal", 12000), num("rate", "Annual rate %", 5.5), num("years", "Years", 5)],
+    run: (_, o) => {
+      const p = Number(o.principal);
+      const r = Number(o.rate) / 100;
+      const y = Number(o.years);
+      const rows = ["Year   Interest accrued   Total"];
+      for (let i = 1; i <= y; i++) rows.push(`${String(i).padEnd(6)} ${money(p * r * i).padStart(14)}   ${money(p + p * r * i)}`);
+      return `Interest earned  ${money(p * r * y)}\nFinal amount     ${money(p + p * r * y)}\n\n${rows.join("\n")}`;
+    },
+  }),
+
+  textTool("unit-price-calculator", "Unit Price Calculator", "utilities", {
+    tagline: "Which pack is actually cheaper?", 
+    summary: "Compare two products by price per gram, kilogram, millilitre, litre, ounce or pound and see which is the better deal.",
+    keywords: ["unit price", "price per gram", "compare prices"],
+    worksWith: ["none"],
+    options: [
+      num("priceA", "Price A", 12),
+      num("sizeA", "Size A", 500),
+      num("priceB", "Price B", 20),
+      num("sizeB", "Size B", 1000),
+      sel("unit", "Unit", "g", [["g", "grams"], ["kg", "kilograms"], ["ml", "millilitres"], ["L", "litres"], ["oz", "ounces"], ["lb", "pounds"], ["pcs", "pieces"]]),
+    ],
+    run: (_, o) => {
+      const a = Number(o.priceA) / Math.max(0.0001, Number(o.sizeA));
+      const b = Number(o.priceB) / Math.max(0.0001, Number(o.sizeB));
+      const cheaper = a < b ? "A" : b < a ? "B" : "equal";
+      const diff = Math.min(a, b) > 0 ? (Math.abs(a - b) / Math.min(a, b)) * 100 : 0;
+      return `Price A  ${money(Number(o.priceA))} / ${o.sizeA} ${o.unit} = ${money(a)} per ${o.unit}\nPrice B  ${money(Number(o.priceB))} / ${o.sizeB} ${o.unit} = ${money(b)} per ${o.unit}\n\n${cheaper === "equal" ? "Both are the same price per unit." : `${cheaper} is cheaper by ${diff.toFixed(1)}% per ${o.unit}.`}`;
+    },
+  }),
+
+  textTool("ratio-simplifier", "Ratio Simplifier", "utilities", {
+    tagline: "Reduce ratios like 16:9 to their simplest form.",
+    summary: "Simplify ratios written like 16:9 or 24:36 by dividing through by the greatest common divisor.",
+    keywords: ["ratio simplifier", "reduce ratio", "simplify ratio"],
+    worksWith: ["none"],
+    placeholder: "1920:1080",
+    run: (s) => {
+      const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+      const f = (n: number) => Number(n.toPrecision(8)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const parts = l.trim().split(/[:/]/).map(Number);
+          if (parts.length !== 2 || parts.some((n) => !Number.isFinite(n) || n <= 0)) return `${l.trim()}  →  enter a ratio like 16:9`;
+          const [a, b] = parts;
+          const g = gcd(Math.round(a), Math.round(b)) || 1;
+          const simpleA = Math.round(a) / g;
+          const simpleB = Math.round(b) / g;
+          return `${l.trim()}  →  ${f(simpleA)}:${f(simpleB)}   (decimal ${f(a / b)}, ${f((a / (a + b)) * 100)}% of the total)`;
+        })
+        .join("\n");
+    },
+  }),
+
+  textTool("fraction-converter", "Fraction Converter", "utilities", {
+    tagline: "Decimal to fraction and back, with mixed numbers.",
+    summary: "Convert decimals to the nearest fraction (with a tolerance) and fraction strings like 3/4 or 1 1/2 back to decimals.",
+    keywords: ["decimal to fraction", "fraction converter"],
+    worksWith: ["none"],
+    options: [sel("mode", "Direction", "toFraction", [["toFraction", "Decimal → Fraction"], ["toDecimal", "Fraction → Decimal"]]), num("value", "Decimal", 0.375, { step: 0.0001 })],
+    run: (s, o) => {
+      const numFmt = (n: number) => Number(n.toPrecision(10)).toLocaleString("en-US", { maximumFractionDigits: 10 });
+      if (o.mode === "toDecimal") {
+        return s
+          .split("\n")
+          .filter((l) => l.trim())
+          .map((l) => {
+            const t = l.trim();
+            const m = t.match(/^(-?\d+(?:\s+\d+)?)\s*\/\s*(\d+)$/);
+            if (!m) return `${t}  →  use a fraction like 3/4 or 1 1/2`;
+            const parts = m[1].split(/\s+/).map(Number);
+            const den = Number(m[2]);
+            if (!den) return `${t}  →  denominator cannot be zero`;
+            const val = parts.length === 2 ? (parts[0] < 0 ? -1 : 1) * (Math.abs(parts[0]) + parts[1] / den) : parts[0] / den;
+            return `${t}  =  ${numFmt(val)}`;
+          })
+          .join("\n");
+      }
+      const x = Number(o.value);
+      if (!Number.isFinite(x)) return "Enter a number.";
+      const sign = x < 0 ? "-" : "";
+      const target = Math.abs(x);
+      let n1 = 0;
+      let d1 = 1;
+      let n2 = 1;
+      let d2 = 0;
+      let num = target;
+      // Continued-fraction convergents.
+      for (let i = 0; i < 64; i++) {
+        const a = Math.floor(num);
+        const n = a * n2 + n1;
+        const d = a * d2 + d1;
+        n1 = n2; d1 = d2; n2 = n; d2 = d;
+        if (d2 > 1000 || Math.abs(target - n2 / d2) < 1e-9) break;
+        num = 1 / (num - a);
+      }
+      if (!d2) return `${x.toLocaleString()}`;
+      const whole = Math.floor(n2 / d2);
+      const rem = n2 % d2;
+      const frac = whole > 0 && rem > 0 ? `${whole} ${rem}/${d2}` : `${n2}/${d2}`;
+      return `${numFmt(x)}  =  ${sign}${frac}     (${n2}/${d2} ≈ ${numFmt(target)})`;
+    },
+  }),
+
+  textTool("fraction-calculator", "Fraction Calculator", "utilities", {
+    tagline: "Add, subtract, multiply and divide fractions.",
+    summary: "Do arithmetic on fractions like 3/4 and 1 1/2, with the reduced result and its decimal value.",
+    keywords: ["fraction calculator", "add fractions"],
+    worksWith: ["none"],
+    options: [txt("a", "First fraction", "3/4"), sel("op", "Operation", "+", [["+", "Add"], ["-", "Subtract"], ["*", "Multiply"], ["/", "Divide"]]), txt("b", "Second fraction", "1/2")],
+    run: (_, o) => {
+      const parse = (raw: string): [number, number] | null => {
+        const m = String(raw).trim().match(/^(-?\d+)(?:\s+(\d+))?\s*(?:\/\s*(\d+))?$/);
+        if (!m) return null;
+        const whole = Number(m[1]);
+        const numPart = m[2] ? Number(m[2]) : 0;
+        const den = m[3] ? Number(m[3]) : 1;
+        if (!den) return null;
+        const num = m[2] ? (whole < 0 ? -1 : 1) * (Math.abs(whole) * den + numPart) : whole;
+        return [num, den];
+      };
+      const A = parse(o.a);
+      const B = parse(o.b);
+      if (!A || !B) return "Use fractions like 3/4, 1 1/2 or whole numbers like 5.";
+      let n: number;
+      let d: number;
+      if (o.op === "+") { n = A[0] * B[1] + B[0] * A[1]; d = A[1] * B[1]; }
+      else if (o.op === "-") { n = A[0] * B[1] - B[0] * A[1]; d = A[1] * B[1]; }
+      else if (o.op === "*") { n = A[0] * B[0]; d = A[1] * B[1]; }
+      else {
+        if (B[0] === 0) return "Cannot divide by a fraction of zero.";
+        n = A[0] * B[1];
+        d = A[1] * B[0];
+      }
+      const g = (a: number, b: number): number => (b ? g(b, a % b) : a);
+      const div = g(Math.abs(n), Math.abs(d)) || 1;
+      n /= div;
+      d /= div;
+      if (d < 0) { n = -n; d = -d; }
+      const whole = Math.trunc(n / d);
+      const rem = Math.abs(n % d);
+      const mixed = whole !== 0 && rem ? `${whole} ${rem}/${d}` : `${n}/${d}`;
+      return `${o.a} ${o.op} ${o.b} = ${n}/${d}\nMixed form: ${mixed}\nDecimal:    ${Number((n / d).toPrecision(10))}`;
+    },
+  }),
+
+  textTool("scientific-notation", "Scientific Notation Converter", "utilities", {
+    tagline: "Plain numbers to m × 10^e and back.", 
+    summary: "Convert numbers into scientific and engineering notation, and parse answers like 1.5e9 back to plain form.",
+    keywords: ["scientific notation", "exponential form", "e notation"],
+    worksWith: ["none"],
+    options: [sel("mode", "Direction", "toSci", [["toSci", "Number → Scientific"], ["fromSci", "Scientific → Number"]])],
+    placeholder: "299792458",
+    run: (s, o) => {
+      const plain = (n: number): string => {
+        if (n === 0) return "0";
+        if (Math.abs(n) >= 1e21 || Math.abs(n) < 1e-7) return n.toExponential(10).replace(/\.?0+e/, "e");
+        return n.toLocaleString("en-US", { maximumFractionDigits: 10, useGrouping: false });
+      };
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const t = l.trim();
+          if (o.mode === "fromSci") {
+            const n = Number(t.replace(/×10\^/, "e").replace(/\s/g, ""));
+            if (!Number.isFinite(n)) return `${t}  →  not a number`;
+            return `${t}  =  ${plain(n)}`;
+          }
+          const n = Number(t.replace(/,/g, ""));
+          if (!Number.isFinite(n)) return `${t}  →  not a number`;
+          if (n === 0) return `${t}  →  0`;
+          const exp = Math.floor(Math.log10(Math.abs(n)));
+          const mantissa = n / Math.pow(10, exp);
+          const engExp = Math.floor(exp / 3) * 3;
+          const engMantissa = n / Math.pow(10, engExp);
+          const trim = (v: number) => Number(v.toPrecision(8)).toString();
+          return `${t}\n  Scientific:   ${trim(mantissa)} × 10^${exp}   (${n.toExponential(6)})${engExp !== exp ? `\n  Engineering:  ${trim(engMantissa)} × 10^${engExp}` : ""}`;
+        })
+        .join("\n");
+    },
+  }),
+
+  textTool("work-hours", "Work Hours Calculator", "utilities", {
+    tagline: "Start, end and break — how long did you work?", 
+    summary: "Calculate worked hours from a start and end time minus a break, with overtime against an 8-hour day.",
+    keywords: ["work hours", "timesheet calculator", "shift hours"],
+    worksWith: ["none"],
+    options: [txt("start", "Start (HH:MM)", "09:00"), txt("end", "End (HH:MM)", "17:30"), num("breakMins", "Break (minutes)", 30), num("target", "Target hours/day", 8, { step: 0.5 })],
+    run: (_, o) => {
+      const parse = (v: string): number | null => {
+        const m = String(v).match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+        if (!m) return null;
+        return Number(m[1]) * 60 + Number(m[2]) + Number(m[3] ?? 0) / 60;
+      };
+      const a = parse(o.start);
+      const b = parse(o.end);
+      if (a === null || b === null) return "Use times like 09:00 and 17:30.";
+      let mins = b - a - Number(o.breakMins ?? 0);
+      if (mins < 0) mins += 24 * 60;
+      const hrs = mins / 60;
+      const over = hrs - Number(o.target ?? 8);
+      return `Worked      ${Math.floor(hrs)}h ${String(Math.round(mins % 60)).padStart(2, "0")}m (${hrs.toFixed(2)} hours)\nBreak       ${o.breakMins} min\n${over >= 0 ? "Overtime" : "Short of target"}  ${Math.abs(over).toFixed(2)} hours vs ${o.target}h`;
+    },
+  }),
+
+  textTool("date-calculator", "Date Calculator", "utilities", {
+    tagline: "Add or subtract days, weeks, months and years from a date.", 
+    summary: "Move a date forward or backward by days, weeks, months or years and see the resulting date.",
+    keywords: ["date calculator", "add days", "date plus"],
+    worksWith: ["none"],
+    options: [txt("date", "Start date (YYYY-MM-DD)", "2026-12-08"), num("amount", "Amount", 30), sel("unit", "Unit", "days", [["days", "Days"], ["weeks", "Weeks"], ["months", "Months"], ["years", "Years"]])],
+    run: (_, o) => {
+      const d = new Date(`${o.date}T00:00:00Z`);
+      if (isNaN(d.getTime())) return "Use a date like 2026-12-08.";
+      const amt = Math.round(Number(o.amount ?? 0));
+      if (o.unit === "days") d.setUTCDate(d.getUTCDate() + amt);
+      else if (o.unit === "weeks") d.setUTCDate(d.getUTCDate() + amt * 7);
+      else if (o.unit === "months") d.setUTCMonth(d.getUTCMonth() + amt);
+      else d.setUTCFullYear(d.getUTCFullYear() + amt);
+      return `${o.date} ${amt >= 0 ? "+" : "−"} ${Math.abs(amt)} ${o.unit}\n=  ${d.toISOString().slice(0, 10)} (${d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })})`;
+    },
+  }),
+
+  textTool("week-number", "Week Number Calculator", "utilities", {
+    tagline: "ISO week, weekday and day-of-year for any date.", 
+    summary: "Work out the ISO 8601 week number, weekday name and day of the year for a date.",
+    keywords: ["week number", "iso week", "day of year"],
+    worksWith: ["none"],
+    placeholder: "2026-12-08",
+    run: (s) => {
+      const isoWeek = (date: Date): number => {
+        const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+        const dayNum = (d.getUTCDay() + 6) % 7; // Mon=0
+        d.setUTCDate(d.getUTCDate() - dayNum + 3); // Thursday of this week
+        const firstThu = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+        const fDay = (firstThu.getUTCDay() + 6) % 7;
+        firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3);
+        return 1 + Math.round((d.getTime() - firstThu.getTime()) / (7 * 86400000));
+      };
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const d = new Date(`${l.trim()}T00:00:00Z`);
+          if (isNaN(d.getTime())) return `${l.trim()}  →  use YYYY-MM-DD`;
+          const start = Date.UTC(d.getUTCFullYear(), 0, 1);
+          const doy = Math.floor((d.getTime() - start) / 86400000) + 1;
+          return `${l.trim()}  →  ${d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })} · ISO week ${isoWeek(d)} of ${d.getUTCFullYear()} · day ${doy} of the year`;
+        })
+        .join("\n");
+    },
+  }),
+
+  textTool("zodiac-sign", "Zodiac Sign Finder", "utilities", {
+    tagline: "Your sign and element from a birth date.", 
+    summary: "Find the zodiac sign for a birth date, with its element and the date range the sign covers.",
+    keywords: ["zodiac sign", "astrology sign", "star sign"],
+    worksWith: ["none"],
+    placeholder: "YYYY-MM-DD",
+    run: (s) => {
+      const signs: [string, string, [number, number], [number, number]][] = [
+        ["Capricorn", "Earth", [12, 22], [1, 19]],
+        ["Aquarius", "Air", [1, 20], [2, 18]],
+        ["Pisces", "Water", [2, 19], [3, 20]],
+        ["Aries", "Fire", [3, 21], [4, 19]],
+        ["Taurus", "Earth", [4, 20], [5, 20]],
+        ["Gemini", "Air", [5, 21], [6, 20]],
+        ["Cancer", "Water", [6, 21], [7, 22]],
+        ["Leo", "Fire", [7, 23], [8, 22]],
+        ["Virgo", "Earth", [8, 23], [9, 22]],
+        ["Libra", "Air", [9, 23], [10, 22]],
+        ["Scorpio", "Water", [10, 23], [11, 21]],
+        ["Sagittarius", "Fire", [11, 22], [12, 21]],
+      ];
+      const fmt = ([m, d]: [number, number]) => new Date(2001, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const m = l.trim().match(/^\d{4}-(\d{1,2})-(\d{1,2})/) ?? l.trim().match(/^(\d{1,2})[-/](\d{1,2})$/);
+          if (!m) return `${l.trim()}  →  use YYYY-MM-DD`;
+          const month = l.trim().includes("-") && l.trim().length > 5 ? Number(m[1]) : Number(m[1]);
+          const day = Number(m[2]);
+          const md = month * 100 + day;
+          for (const [name, el, [sm, sd], [em, ed]] of signs) {
+            const startMd = sm * 100 + sd;
+            const endMd = em * 100 + ed;
+            const inRange = startMd <= endMd ? md >= startMd && md <= endMd : md >= startMd || md <= endMd;
+            if (inRange) return `${l.trim()}  →  ${name} (${el}) · ${fmt([sm, sd])} – ${fmt([em, ed])}`;
+          }
+          return `${l.trim()}  →  could not determine`;
+        })
+        .join("\n");
+    },
+  }),
+
+  textTool("screen-calculator", "Screen Calculator", "utilities", {
+    tagline: "PPI, pixel size and physical dimensions for a display.", 
+    summary: "Work out pixels per inch, pixel pitch and physical width/height from a diagonal and resolution.",
+    keywords: ["ppi calculator", "screen size", "pixel density"],
+    worksWith: ["none"],
+    options: [num("diag", "Diagonal (inches)", 27), num("width", "Width (px)", 3840), num("height", "Height (px)", 2160)],
+    run: (_, o) => {
+      const diag = Number(o.diag);
+      const w = Number(o.width);
+      const h = Number(o.height);
+      if (!(diag > 0) || !(w > 0) || !(h > 0)) return "Enter a diagonal and a resolution.";
+      const ppi = Math.sqrt(w * w + h * h) / diag;
+      const ratio = w / h;
+      const physW = (diag * ratio) / Math.sqrt(ratio * ratio + 1);
+      const physH = diag / Math.sqrt(ratio * ratio + 1);
+      return `Pixel density   ${ppi.toFixed(1)} ppi\nPixel pitch     ${(25.4 / ppi).toFixed(3)} mm\nPhysical size   ${(physW * 2.54).toFixed(1)} × ${(physH * 2.54).toFixed(1)} cm  (${physW.toFixed(1)}" × ${physH.toFixed(1)}")\nAspect ratio    ${ratio.toFixed(3)} : 1`;
+    },
+  }),
+
+  textTool("paint-calculator", "Paint Calculator", "utilities", {
+    tagline: "How many litres of paint a room needs.", 
+    summary: "Estimate paint needed from wall area, coats and coverage, with the cost at your price per litre.",
+    keywords: ["paint calculator", "litres of paint", "room painting"],
+    worksWith: ["none"],
+    options: [num("area", "Wall area (m²)", 40), num("coats", "Coats", 2, { min: 1, max: 5 }), num("coverage", "Coverage per litre (m²)", 10), num("price", "Price per litre", 18)],
+    run: (_, o) => {
+      const litres = (Number(o.area) * Number(o.coats)) / Math.max(0.1, Number(o.coverage));
+      const tins = Math.ceil(litres);
+      return `Paint needed   ${litres.toFixed(2)} litres\nBuy            ${tins} litre${tins === 1 ? "" : "s"} (rounded up)\nEstimated cost ${money(tins * Number(o.price))} at ${money(Number(o.price))}/litre`;
+    },
+  }),
+
+  textTool("tile-calculator", "Tile Calculator", "utilities", {
+    tagline: "Tiles needed for a floor or wall, with waste.", 
+    summary: "Calculate how many tiles a job needs from the area, tile size and a waste allowance, plus boxes.",
+    keywords: ["tile calculator", "floor tiles", "how many tiles"],
+    worksWith: ["none"],
+    options: [num("area", "Area (m²)", 12), num("tileW", "Tile width (cm)", 60), num("tileH", "Tile height (cm)", 60), num("waste", "Waste allowance %", 10), num("perBox", "Tiles per box", 4)],
+    run: (_, o) => {
+      const area = Number(o.area);
+      const tileArea = (Number(o.tileW) / 100) * (Number(o.tileH) / 100);
+      if (!(area > 0) || !(tileArea > 0)) return "Enter an area and tile size.";
+      const needed = Math.ceil((area / tileArea) * (1 + Number(o.waste ?? 0) / 100));
+      const boxes = Math.ceil(needed / Math.max(1, Number(o.perBox ?? 1)));
+      return `Tiles needed  ${needed} (including ${o.waste}% waste)\nBoxes         ${boxes} at ${o.perBox} tiles/box\nYou will have ${boxes * Number(o.perBox) - needed} spare tiles`;
+    },
+  }),
+
+  textTool("gpa-calculator", "GPA Calculator", "utilities", {
+    tagline: "Credit-weighted GPA from a list of courses.", 
+    summary: "Calculate a credit-weighted GPA (4.0 scale) from lines like “Math | 3 | A”. A+ counts as 4.0, as most schools cap it.",
+    keywords: ["gpa calculator", "grade point average"],
+    worksWith: ["none"],
+    placeholder: "Math | 3 | A\nHistory | 2 | B+",
+    run: (s) => {
+      const scale: Record<string, number> = { "A+": 4.0, A: 4.0, "A-": 3.7, "B+": 3.3, B: 3.0, "B-": 2.7, "C+": 2.3, C: 2.0, "C-": 1.7, "D+": 1.3, D: 1.0, "D-": 0.7, F: 0 };
+      let credits = 0;
+      let points = 0;
+      const rows: string[] = [];
+      for (const line of s.split("\n")) {
+        if (!line.trim()) continue;
+        const parts = line.split("|").map((x) => x.trim());
+        if (parts.length < 3) { rows.push(`${line.trim()}  →  use Name | credits | grade`); continue; }
+        const cr = Number(parts[1]);
+        let grade = parts[2].toUpperCase();
+        let val = scale[grade];
+        if (val === undefined) {
+          const n = Number(grade);
+          if (Number.isFinite(n) && n >= 0 && n <= 4) val = n;
+        }
+        if (!Number.isFinite(cr) || cr <= 0 || val === undefined) { rows.push(`${line.trim()}  →  could not read grade or credits`); continue; }
+        credits += cr;
+        points += cr * val;
+        rows.push(`${parts[0].padEnd(18)} ${cr}cr  ${grade}  (${val.toFixed(1)})`);
+      }
+      rows.push("", `Total credits  ${credits}`, `GPA            ${credits ? (points / credits).toFixed(2) : "—"} / 4.0`);
+      return rows.join("\n");
+    },
+  }),
+
+  textTool("grade-calculator", "Grade Calculator", "utilities", {
+    tagline: "Marks to percentage, letter grade and pass/fail.", 
+    summary: "Turn marks obtained and total marks into a percentage, letter grade and GPA, checked against your pass mark.",
+    keywords: ["grade calculator", "percentage calculator", "marks calculator"],
+    worksWith: ["none"],
+    options: [num("obtained", "Marks obtained", 348), num("total", "Total marks", 400), num("pass", "Pass mark %", 40)],
+    run: (_, o) => {
+      const total = Number(o.total);
+      if (!(total > 0)) return "Total marks must be above zero.";
+      const pct = (Number(o.obtained) / total) * 100;
+      const letter = pct >= 90 ? "A+" : pct >= 85 ? "A" : pct >= 80 ? "A-" : pct >= 75 ? "B+" : pct >= 70 ? "B" : pct >= 65 ? "B-" : pct >= 60 ? "C+" : pct >= 55 ? "C" : pct >= 50 ? "C-" : pct >= 45 ? "D" : pct >= 40 ? "E" : "F";
+      const gpa = pct >= 90 ? 4.0 : pct >= 80 ? 3.7 : pct >= 70 ? 3.0 : pct >= 60 ? 2.7 : pct >= 50 ? 2.3 : pct >= 40 ? 2.0 : 1.0;
+      return `Percentage   ${pct.toFixed(2)}%\nGrade        ${letter}\nGPA (4.0)    ${gpa}\nResult       ${pct >= Number(o.pass) ? "Pass" : "Fail"} (pass mark ${o.pass}%)\nMarks needed ${pct >= Number(o.pass) ? "—" : Math.ceil((Number(o.pass) / 100) * total - Number(o.obtained)) + " more marks to pass"}`;
+    },
+  }),
+
+  textTool("pace-calculator", "Running Pace Calculator", "utilities", {
+    tagline: "Find your time, pace or distance for a run.", 
+    summary: "Calculate running pace per kilometre, finish time or distance from the other two, plus speed in km/h and mph.",
+    keywords: ["pace calculator", "running pace", "finish time"],
+    worksWith: ["none"],
+    options: [
+      sel("mode", "Find", "pace", [["pace", "Pace"], ["time", "Time"], ["distance", "Distance"]]),
+      num("distance", "Distance (km)", 10),
+      txt("time", "Time (H:MM:SS)", "52:30"),
+      txt("pace", "Pace per km (M:SS)", "5:15"),
+    ],
+    run: (_, o) => {
+      const parseT = (v: string): number | null => {
+        const parts = String(v).trim().split(":").map(Number);
+        if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        return null;
+      };
+      const fmtT = (sec: number): string => {
+        const s = Math.round(sec);
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+      };
+      const dist = Number(o.distance);
+      let paceSec = parseT(o.pace);
+      let timeSec = parseT(o.time);
+      if (o.mode === "pace") {
+        if (!(dist > 0) || !timeSec) return "Enter a distance and a time like 52:30.";
+        paceSec = timeSec / dist;
+      } else if (o.mode === "time") {
+        if (!(dist > 0) || !paceSec) return "Enter a distance and a pace like 5:15 per km.";
+        timeSec = paceSec * dist;
+      } else {
+        if (!paceSec || !timeSec) return "Enter a pace and a time.";
+        return `Distance  ${(timeSec / paceSec).toFixed(2)} km`;
+      }
+      const speedKmh = 3600 / paceSec;
+      return `Pace      ${fmtT(paceSec)} /km\nTime      ${fmtT(timeSec)}\nDistance  ${dist} km\nSpeed     ${speedKmh.toFixed(2)} km/h · ${(speedKmh * 0.621371).toFixed(2)} mph`;
+    },
+  }),
+
+  textTool("water-intake", "Water Intake Calculator", "utilities", {
+    tagline: "Daily water target from body weight and activity.", 
+    summary: "Estimate daily water intake from weight, exercise and climate, shown in litres and glasses.",
+    keywords: ["water intake", "how much water", "daily hydration"],
+    worksWith: ["none"],
+    options: [num("weight", "Weight (kg)", 70), num("exercise", "Exercise (minutes/day)", 30), sel("climate", "Climate", "temperate", [["temperate", "Temperate"], ["hot", "Hot / humid"]])],
+    run: (_, o) => {
+      const w = Number(o.weight);
+      if (!(w > 0)) return "Enter your weight in kilograms.";
+      let ml = w * 35 + Math.max(0, Number(o.exercise)) * 12;
+      if (o.climate === "hot") ml *= 1.15;
+      return `Water target  ${Math.round(ml)} ml (${(ml / 1000).toFixed(2)} litres)\nThat's about   ${(ml / 250).toFixed(1)} glasses of 250 ml\n\nRule used: 35 ml per kg, +12 ml per exercise minute${o.climate === "hot" ? ", +15% for heat" : ""}.`;
+    },
+  }),
+
+  textTool("sleep-calculator", "Sleep Calculator", "utilities", {
+    tagline: "Bedtimes and wake times in 90-minute cycles.", 
+    summary: "Given a wake-up time, see what bedtimes give whole sleep cycles — or work backwards from bedtime to wake-up times.",
+    keywords: ["sleep calculator", "bedtime calculator", "sleep cycle"],
+    worksWith: ["none"],
+    options: [
+      sel("mode", "You know your…", "wake", [["wake", "Wake-up time"], ["sleep", "Bedtime"]]),
+      txt("time", "Time (HH:MM)", "07:00"),
+      num("latency", "Time to fall asleep (min)", 14, { min: 0, max: 120 }),
+    ],
+    run: (_, o) => {
+      const m = String(o.time).match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return "Use a 24-hour time like 07:00 or 23:30.";
+      const base = Number(m[1]) * 60 + Number(m[2]);
+      const latency = Number(o.latency ?? 14);
+      const fmt = (mins: number): string => {
+        const t = ((mins % 1440) + 1440) % 1440;
+        const h24 = Math.floor(t / 60);
+        const mm = t % 60;
+        const ampm = h24 >= 12 ? "PM" : "AM";
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        return `${h12}:${String(mm).padStart(2, "0")} ${ampm}`;
+      };
+      const rows: string[] = [];
+      for (let cycles = 6; cycles >= 3; cycles--) {
+        const sleepMins = cycles * 90;
+        if (o.mode === "wake") rows.push(`${String(cycles).padEnd(2)} cycles (${(sleepMins / 60).toFixed(1)}h sleep)  →  fall asleep ${fmt(base - sleepMins - latency)} · in bed ${fmt(base - sleepMins - latency - 0)}`.replace(" · in bed " + fmt(base - sleepMins - latency), ""));
+        else rows.push(`${String(cycles).padEnd(2)} cycles (${(sleepMins / 60).toFixed(1)}h sleep)  →  wake at ${fmt(base + latency + sleepMins)}`);
+      }
+      const head = o.mode === "wake" ? `To wake at ${o.time}, get into bed (before falling asleep) at:` : `If you fall asleep at ${o.time}:`;
+      return `${head}\n\n${rows.join("\n")}\n\nAssumes ${latency} minutes to fall asleep and 90-minute cycles.`;
+    },
+  }),
+
+  textTool("gcd-lcm", "GCD & LCM Calculator", "utilities", {
+    tagline: "Greatest common divisor and least common multiple.", 
+    summary: "Find the GCD and LCM of pairs of numbers, one pair per line, with prime factorisations.",
+    keywords: ["gcd calculator", "lcm calculator", "greatest common divisor"],
+    worksWith: ["none"],
+    placeholder: "24, 36",
+    run: (s) => {
+      const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+      const factor = (n: number): string => {
+        let v = Math.abs(n);
+        if (v < 2) return String(n);
+        const parts: string[] = [];
+        for (let p = 2; p * p <= v; p++) {
+          if (v % p === 0) {
+            let c = 0;
+            while (v % p === 0) { v /= p; c++; }
+            parts.push(c > 1 ? `${p}^${c}` : String(p));
+          }
+        }
+        if (v > 1) parts.push(String(v));
+        return parts.join(" × ");
+      };
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const nums = l.split(/[,\s]+/).filter(Boolean).map(Number);
+          if (nums.length < 2 || nums.some((n) => !Number.isInteger(n))) return `${l.trim()}  →  enter two whole numbers like 24, 36`;
+          const [a, b] = nums;
+          const g = gcd(Math.abs(a), Math.abs(b));
+          const lcm = g === 0 ? 0 : Math.abs(a * b) / g;
+          return `${a} and ${b}\n  GCD ${g} (${factor(g)})\n  LCM ${lcm}\n  ${a} = ${factor(a)} · ${b} = ${factor(b)}`;
+        })
+        .join("\n\n");
+    },
+  }),
+
+  textTool("prime-checker", "Prime Checker", "utilities", {
+    tagline: "Is it prime? Full factorisation either way.", 
+    summary: "Check whether numbers are prime and print their prime factorisation. Handles numbers up to about a quadrillion by trial division.",
+    keywords: ["prime checker", "is prime", "prime factors"],
+    worksWith: ["none"],
+    placeholder: "17\n221",
+    run: (s) => {
+      const factorise = (n0: number): string => {
+        let v = n0;
+        const parts: string[] = [];
+        for (let p = 2; p * p <= v; p += p === 2 ? 1 : 2) {
+          if (v % p === 0) {
+            let c = 0;
+            while (v % p === 0) { v /= p; c++; }
+            parts.push(c > 1 ? `${p}^${c}` : String(p));
+          }
+        }
+        if (v > 1) parts.push(String(v));
+        return parts.join(" × ");
+      };
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const n = Number(l.trim());
+          if (!Number.isInteger(n)) return `${l.trim()}  →  enter a whole number`;
+          if (n < 2) return `${n}  →  neither prime nor composite`;
+          if (n > 1e12) return `${n}  →  too large here (over 10^12)`;
+          const f = factorise(n);
+          return f.includes("×") || f.includes("^") ? `${n}  →  composite = ${f}` : `${n}  →  prime`;
+        })
+        .join("\n");
+    },
+  }),
+
+  textTool("divisors-calculator", "Divisors Calculator", "utilities", {
+    tagline: "Every divisor of a number, counted and listed.", 
+    summary: "List all divisors of whole numbers, one per line, with the divisor count and whether the number is perfect or abundant.",
+    keywords: ["divisors", "factors calculator", "divisor count"],
+    worksWith: ["none"],
+    placeholder: "28",
+    run: (s) => {
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const n = Number(l.trim());
+          if (!Number.isInteger(n) || n <= 0) return `${l.trim()}  →  enter a positive whole number`;
+          const small: number[] = [];
+          const large: number[] = [];
+          for (let d = 1; d * d <= n; d++) {
+            if (n % d === 0) {
+              small.push(d);
+              if (d * d !== n) large.push(n / d);
+            }
+          }
+          const all = [...small, ...large.reverse()];
+          const sumProper = all.slice(0, -1).reduce((a, b) => a + b, 0);
+          const kind = sumProper === n ? "perfect" : sumProper > n ? "abundant" : "deficient";
+          const shown = all.length > 60 ? `${all.slice(0, 60).join(", ")}, …` : all.join(", ");
+          return `${n}  →  ${all.length} divisors: ${shown}\n  Sum of proper divisors ${sumProper} (${kind})`;
+        })
+        .join("\n");
+    },
+  }),
+
+  genTool("fibonacci-generator", "Fibonacci Generator", "utilities", {
+    tagline: "The Fibonacci sequence to any length.", 
+    summary: "Generate the first N Fibonacci numbers, inline or one per line.",
+    keywords: ["fibonacci", "fibonacci sequence"],
+    worksWith: ["none"],
+    options: [num("count", "How many", 20, { min: 1, max: 500 }), sel("sep", "Separator", "space", [["space", "Spaces"], ["newline", "New lines"], ["comma", "Commas"]])],
+    generate: (o) => {
+      const n = Number(o.count);
+      const seq: bigint[] = [];
+      let a = 0n;
+      let b = 1n;
+      for (let i = 0; i < n; i++) {
+        seq.push(a);
+        [a, b] = [b, a + b];
+      }
+      const sep = o.sep === "newline" ? "\n" : o.sep === "comma" ? ", " : " ";
+      return seq.join(sep);
+    },
+  }),
+
+  textTool("multiplication-table", "Multiplication Table", "utilities", {
+    tagline: "Times tables for any number.", 
+    summary: "Print a multiplication table for each number you enter, up to a chosen multiple.",
+    keywords: ["multiplication table", "times table", "7 times table"],
+    worksWith: ["none"],
+    options: [num("upTo", "Up to", 12, { min: 1, max: 100 })],
+    placeholder: "7",
+    run: (s, o) => {
+      const upto = Number(o.upTo || 12);
+      return s
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => {
+          const n = Number(l.trim());
+          const headTitle = `${l.trim()} times table`;
+          if (!Number.isFinite(n)) return `${headTitle}\n  →  enter a number`;
+          const rows = Array.from({ length: upto }, (_, i) => `${n} × ${i + 1} = ${n * (i + 1)}`);
+          return [headTitle, ...rows.map((r) => "  " + r)].join("\n");
+        })
+        .join("\n\n");
+    },
+  }),
+
+  textTool("speed-distance-time", "Speed Distance Time Calculator", "utilities", {
+    tagline: "Solve any corner of the famous triangle.", 
+    summary: "Find speed, distance or time from the other two, with conversions between km/h and mph.",
+    keywords: ["speed distance time", "distance calculator", "speed calculator"],
+    worksWith: ["none"],
+    options: [
+      sel("find", "Find", "speed", [["speed", "Speed"], ["distance", "Distance"], ["time", "Time"]]),
+      num("distance", "Distance (km)", 120),
+      num("time", "Time (hours)", 2, { step: 0.1 }),
+      num("speed", "Speed (km/h)", 60),
+    ],
+    run: (_, o) => {
+      const d = Number(o.distance);
+      const t = Number(o.time);
+      const v = Number(o.speed);
+      const f = (n: number) => Number(n.toPrecision(8)).toLocaleString("en-US", { maximumFractionDigits: 6 });
+      if (o.find === "speed") {
+        if (!(t > 0)) return "Time must be above zero.";
+        const s = d / t;
+        return `Speed  ${f(s)} km/h  (${f(s * 0.621371)} mph)\nIn m/s   ${f(s / 3.6)}`;
+      }
+      if (o.find === "distance") return `Distance  ${f(v * t)} km  (${f(v * t * 0.621371)} miles)`;
+      if (!(v > 0)) return "Speed must be above zero.";
+      const hrs = d / v;
+      return `Time  ${f(hrs)} hours (${Math.floor(hrs)}h ${String(Math.round((hrs % 1) * 60)).padStart(2, "0")}m)`;
+    },
+  }),
+
+  textTool("time-duration-calculator", "Time Duration Calculator", "utilities", {
+    tagline: "Add or subtract two durations like 2:30:15.", 
+    summary: "Add or subtract durations written as H:MM:SS, with the result in decimal hours and total minutes.",
+    keywords: ["duration calculator", "add time", "time arithmetic"],
+    worksWith: ["none"],
+    options: [txt("a", "First duration", "2:30:00"), sel("op", "Operation", "+", [["+", "Add"], ["-", "Subtract"]]), txt("b", "Second duration", "1:15:30")],
+    run: (_, o) => {
+      const parse = (v: string): number | null => {
+        const parts = String(v).trim().split(":").map(Number);
+        if (parts.length < 1 || parts.length > 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+        if (parts.length === 1) return parts[0] * 60;
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      };
+      const a = parse(o.a);
+      const b = parse(o.b);
+      if (a === null || b === null) return "Use durations like 2:30:00 or 45:30 (minutes:seconds).";
+      const total = o.op === "+" ? a + b : a - b;
+      if (total < 0) return "The result is negative — the first duration is smaller.";
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const sec = Math.round(total % 60);
+      return `Result      ${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}\nDecimal     ${(total / 3600).toFixed(4)} hours\nTotal       ${Math.round(total / 60)} minutes (${Math.round(total)} seconds)`;
+    },
+  }),
+
+  genTool("world-clock", "World Clock", "utilities", {
+    tagline: "Current time in cities around the world.", 
+    summary: "See the current local time and date in major cities across every time zone, generated fresh when you open it.",
+    keywords: ["world clock", "time zones", "current time"],
+    worksWith: ["none"],
+    generate: () => {
+      const zones: [string, string][] = [
+        ["UTC", "UTC"], ["New York", "America/New_York"], ["Chicago", "America/Chicago"], ["Los Angeles", "America/Los_Angeles"],
+        ["London", "Europe/London"], ["Berlin", "Europe/Berlin"], ["Lagos", "Africa/Lagos"], ["Dubai", "Asia/Dubai"],
+        ["Karachi", "Asia/Karachi"], ["Kolkata", "Asia/Kolkata"], ["Dhaka", "Asia/Dhaka"], ["Bangkok", "Asia/Bangkok"],
+        ["Singapore", "Asia/Singapore"], ["Shanghai", "Asia/Shanghai"], ["Tokyo", "Asia/Tokyo"], ["Sydney", "Australia/Sydney"], ["Auckland", "Pacific/Auckland"],
+      ];
+      const now = new Date();
+      return zones
+        .map(([city, tz]) => `${city.padEnd(12)} ${formatTimeInZone(now, tz)}`)
+        .join("\n");
+    },
+  }),
+
+  genTool("timezone-converter", "Timezone Converter", "utilities", {
+    tagline: "One wall-clock time, every major zone.", 
+    summary: "Take a local date and time in one time zone and see that same moment across the world's main zones, DST handled.",
+    keywords: ["timezone converter", "convert time zone", "time zone conversion"],
+    worksWith: ["none"],
+    options: [
+      txt("when", "Date and time (YYYY-MM-DDTHH:mm)", "2026-12-08T10:00"),
+      sel("from", "That time is in", "Asia/Karachi", [["Asia/Karachi", "Asia/Karachi"], ["UTC", "UTC"], ["America/New_York", "America/New_York"], ["America/Los_Angeles", "America/Los_Angeles"], ["Europe/London", "Europe/London"], ["Europe/Berlin", "Europe/Berlin"], ["Asia/Dubai", "Asia/Dubai"], ["Asia/Kolkata", "Asia/Kolkata"], ["Asia/Tokyo", "Asia/Tokyo"], ["Australia/Sydney", "Australia/Sydney"]]),
+    ],
+    generate: (o) => {
+      let instant: Date;
+      try {
+        instant = zonedWallTimeToDate(String(o.when), String(o.from));
+      } catch (e) {
+        return "Error: " + (e as Error).message;
+      }
+      const zones = ["UTC", "America/New_York", "America/Chicago", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Africa/Lagos", "Asia/Dubai", "Asia/Karachi", "Asia/Kolkata", "Asia/Dhaka", "Asia/Bangkok", "Asia/Singapore", "Asia/Shanghai", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland"];
+      return (`${o.when} in ${o.from}  =  ${instant.toISOString()}\n\n` + zones.map((tz) => `${tz.padEnd(22)} ${formatTimeInZone(instant, tz)}`).join("\n"));
+    },
+  }),
+
+  genTool("random-date-generator", "Random Date Generator", "utilities", {
+    tagline: "Random dates inside a year range.", 
+    summary: "Generate random valid dates between two years — handy for test data and quizzes.",
+    keywords: ["random date", "date generator"],
+    worksWith: ["none"],
+    options: [num("fromYear", "From year", 2000), num("toYear", "To year", 2026), num("count", "How many", 10, { min: 1, max: 200 }), sel("format", "Format", "iso", [["iso", "YYYY-MM-DD"], ["long", "Weekday, D Month YYYY"]])],
+    generate: (o) => {
+      const lo = Math.min(Number(o.fromYear), Number(o.toYear));
+      const hi = Math.max(Number(o.fromYear), Number(o.toYear));
+      const start = Date.UTC(lo, 0, 1);
+      const end = Date.UTC(hi, 11, 31);
+      return Array.from({ length: Number(o.count) }, () => {
+        const d = new Date(start + Math.random() * (end - start));
+        return o.format === "long"
+          ? d.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+          : d.toISOString().slice(0, 10);
+      }).join("\n");
     },
   }),
 ];

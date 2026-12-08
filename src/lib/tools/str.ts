@@ -366,6 +366,49 @@ export function parseCron(exprRaw: string): CronSpec {
   };
 }
 
+// Time zones ------------------------------------------------------------------
+export function getZoneOffsetMs(timeZone: string, date: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? "0");
+  const hour = get("hour") % 24;
+  const asUTC = Date.UTC(get("year"), get("month") - 1, get("day"), hour, get("minute"), get("second"));
+  return asUTC - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+/** Interpret "YYYY-MM-DDTHH:mm[:ss]" as wall-clock time in the given zone. */
+export function zonedWallTimeToDate(wall: string, timeZone: string): Date {
+  const m = wall.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) throw new Error("Use a date and time like 2026-01-15T10:00.");
+  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] ?? 0));
+  let instant = guess - getZoneOffsetMs(timeZone, new Date(guess));
+  // One refinement pass handles offsets that change around DST boundaries.
+  instant = guess - getZoneOffsetMs(timeZone, new Date(instant));
+  return new Date(instant);
+}
+
+export function formatTimeInZone(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZoneName: "shortOffset",
+  }).format(date);
+}
+
 export function nextCronRuns(expr: string, from: Date, count = 5): Date[] {
   const spec = parseCron(expr);
   const secs = spec.seconds && spec.seconds.length ? [...spec.seconds].sort((a, b) => a - b) : [0];

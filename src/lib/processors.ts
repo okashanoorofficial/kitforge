@@ -66,6 +66,11 @@ function drawTo(w: number, h: number, fn: (ctx: CanvasRenderingContext2D) => voi
 
 type RGB = [number, number, number];
 const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+const rgbTuple = (c: string): RGB => {
+  const h = String(c).replace("#", "");
+  const p = (i: number) => parseInt(h.slice(i, i + 2) || "0", 16) || 0;
+  return [p(0), p(2), p(4)];
+};
 
 function extractPalette(img: HTMLImageElement, count: number): string[] {
   const c = drawTo(Math.min(160, img.naturalWidth), Math.min(160, img.naturalHeight), (ctx) => ctx.drawImage(img, 0, 0, Math.min(160, img.naturalWidth), Math.min(160, img.naturalHeight)));
@@ -107,6 +112,28 @@ async function processImage(tool: string, files: File[], o: Record<string, any>)
         { label: "File size", value: `${(files[0].size / 1024).toFixed(1)} KB` },
       ],
     };
+  }
+  if (tool === "image-to-ascii") {
+    const img0 = await loadImage(files[0]);
+    const cols = Math.max(10, Math.min(400, Math.round(Number(o.width ?? 100))));
+    const rows = Math.max(1, Math.min(600, Math.round(cols * (img0.naturalHeight / Math.max(1, img0.naturalWidth)) * 0.5)));
+    const rampName = String(o.charset ?? "standard");
+    const ramp = rampName === "blocks" ? " ░▒▓█" : rampName === "minimal" ? " .:oO" : " .:-=+*#%@";
+    const invert = !!o.invert;
+    const small = drawTo(cols, rows, (ctx) => ctx.drawImage(img0, 0, 0, cols, rows));
+    const data = small.getContext("2d")!.getImageData(0, 0, cols, rows).data;
+    const outLines: string[] = [];
+    for (let y = 0; y < rows; y++) {
+      let line = "";
+      for (let x = 0; x < cols; x++) {
+        const i = (y * cols + x) * 4;
+        const lum = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+        const t = invert ? lum : 1 - lum;
+        line += ramp[Math.min(ramp.length - 1, Math.floor(t * ramp.length))];
+      }
+      outLines.push(line.replace(/\s+$/, ""));
+    }
+    return { files: [], text: outLines.join("\n") };
   }
   if (tool === "image-to-base64") {
     const b64 = await new Promise<string>((resolve, reject) => {
@@ -242,6 +269,146 @@ async function processImage(tool: string, files: File[], o: Record<string, any>)
         canvas = drawTo(Number(o.width ?? 512), Number(o.height ?? 512), (ctx) => ctx.drawImage(sq, 0, 0, Number(o.width ?? 512), Number(o.height ?? 512)));
         outFormat = "png";
         break;
+      }
+      case "meme-generator": {
+        canvas = drawTo(W, H, (ctx) => {
+          ctx.drawImage(img, 0, 0);
+          const fs = Math.max(16, (Number(o.size ?? 9) / 100) * Math.min(W, H) * 1.6);
+          ctx.font = `700 ${fs}px Impact, "Arial Black", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.lineJoin = "round";
+          const wrap = (text: string): string[] => {
+            const wordsArr = String(text).toUpperCase().split(/\s+/).filter(Boolean);
+            const linesArr: string[] = [];
+            let cur = "";
+            for (const w of wordsArr) {
+              const test = cur ? cur + " " + w : w;
+              if (ctx.measureText(test).width > W * 0.92 && cur) { linesArr.push(cur); cur = w; }
+              else cur = test;
+            }
+            if (cur) linesArr.push(cur);
+            return linesArr;
+          };
+          const drawBlock = (textRaw: string, top: boolean) => {
+            const block = wrap(textRaw);
+            const lh = fs * 1.08;
+            block.forEach((l, idx) => {
+              const y = top ? fs * 0.9 + idx * lh : H - fs * 0.45 - (block.length - 1 - idx) * lh;
+              ctx.strokeStyle = "rgba(0,0,0,.85)";
+              ctx.lineWidth = Math.max(2, fs * 0.14);
+              ctx.strokeText(l, W / 2, y);
+              ctx.fillStyle = "#fff";
+              ctx.fillText(l, W / 2, y);
+            });
+          };
+          if (String(o.top ?? "").trim()) drawBlock(String(o.top), true);
+          if (String(o.bottom ?? "").trim()) drawBlock(String(o.bottom), false);
+        });
+        outFormat = "png";
+        break;
+      }
+      case "duotone-image": {
+        const [sr, sg, sb] = rgbTuple(String(o.shadow ?? "#111827"));
+        const [hr, hg, hb] = rgbTuple(String(o.highlight ?? "#f59e0b"));
+        canvas = drawTo(W, H, (ctx) => {
+          ctx.drawImage(img, 0, 0);
+          const id = ctx.getImageData(0, 0, W, H);
+          const d = id.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+            d[i] = sr + (hr - sr) * lum;
+            d[i + 1] = sg + (hg - sg) * lum;
+            d[i + 2] = sb + (hb - sb) * lum;
+          }
+          ctx.putImageData(id, 0, 0);
+        });
+        outFormat = "png";
+        break;
+      }
+      case "color-blind-simulator": {
+        const matrices: Record<string, number[]> = {
+          protanopia: [0.567, 0.433, 0, 0.558, 0.442, 0, 0, 0.242, 0.758],
+          deuteranopia: [0.625, 0.375, 0, 0.7, 0.3, 0, 0, 0.3, 0.7],
+          tritanopia: [0.95, 0.05, 0, 0, 0.433, 0.567, 0, 0.475, 0.525],
+          achromatopsia: [0.299, 0.587, 0.114, 0.299, 0.587, 0.114, 0.299, 0.587, 0.114],
+        };
+        const m = matrices[String(o.type ?? "deuteranopia")] ?? matrices.deuteranopia;
+        canvas = drawTo(W, H, (ctx) => {
+          ctx.drawImage(img, 0, 0);
+          const id = ctx.getImageData(0, 0, W, H);
+          const d = id.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i + 1], b = d[i + 2];
+            d[i] = Math.min(255, Math.max(0, m[0] * r + m[1] * g + m[2] * b));
+            d[i + 1] = Math.min(255, Math.max(0, m[3] * r + m[4] * g + m[5] * b));
+            d[i + 2] = Math.min(255, Math.max(0, m[6] * r + m[7] * g + m[8] * b));
+          }
+          ctx.putImageData(id, 0, 0);
+        });
+        outFormat = "png";
+        break;
+      }
+      case "sharpen-image": {
+        const amt = Math.max(0, Math.min(3, Number(o.amount ?? 0.8)));
+        canvas = drawTo(W, H, (ctx) => {
+          ctx.drawImage(img, 0, 0);
+          const id = ctx.getImageData(0, 0, W, H);
+          const src = new Uint8ClampedArray(id.data);
+          const d = id.data;
+          const at = (x: number, y: number, c: number) => src[(y * W + x) * 4 + c];
+          for (let y = 1; y < H - 1; y++) {
+            for (let x = 1; x < W - 1; x++) {
+              const i = (y * W + x) * 4;
+              for (let c = 0; c < 3; c++) {
+                d[i + c] = Math.min(255, Math.max(0, (1 + 4 * amt) * at(x, y, c) - amt * (at(x - 1, y, c) + at(x + 1, y, c) + at(x, y - 1, c) + at(x, y + 1, c))));
+              }
+            }
+          }
+          ctx.putImageData(id, 0, 0);
+        });
+        outFormat = "png";
+        break;
+      }
+      case "vignette-image": {
+        const strength = Math.max(5, Math.min(100, Number(o.strength ?? 55))) / 100;
+        canvas = drawTo(W, H, (ctx) => {
+          ctx.drawImage(img, 0, 0);
+          const r = Math.sqrt(W * W + H * H) / 2;
+          const grad = ctx.createRadialGradient(W / 2, H / 2, r * 0.42, W / 2, H / 2, r);
+          grad.addColorStop(0, "rgba(0,0,0,0)");
+          grad.addColorStop(1, `rgba(0,0,0,${strength})`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+        });
+        outFormat = "png";
+        break;
+      }
+      case "image-to-size": {
+        const target = Math.max(10, Number(o.targetKb ?? 200)) * 1024;
+        const type = String(o.format ?? "jpeg") === "webp" ? "image/webp" : "image/jpeg";
+        let scale = 1;
+        let best: Blob | null = null;
+        canvas = drawTo(W, H, (ctx) => ctx.drawImage(img, 0, 0));
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const w = Math.max(16, Math.round(W * scale));
+          const h = Math.max(16, Math.round(H * scale));
+          const c = drawTo(w, h, (ctx) => ctx.drawImage(img, 0, 0, w, h));
+          let lo = 0.05;
+          let hi = 0.95;
+          let chosen: Blob | null = null;
+          for (let q = 0; q < 7; q++) {
+            const mid = (lo + hi) / 2;
+            const b = await canvasBlob(c, type, mid);
+            if (b.size <= target) { chosen = b; lo = mid; }
+            else hi = mid;
+          }
+          if (chosen) { best = chosen; canvas = c; break; }
+          const smallest = await canvasBlob(c, type, 0.05);
+          if (!best || smallest.size < best.size) { best = smallest; canvas = c; }
+          scale *= 0.8;
+        }
+        results.push({ name: `${name}.${type === "image/webp" ? "webp" : "jpg"}`, blob: best ?? (await canvasBlob(canvas, type, 0.8)) });
+        continue;
       }
       case "batch-images": {
         const [w, h] = maxDim(W, H, Number(o.width ?? 0));

@@ -8,6 +8,7 @@ import { QrTool } from "./qr-tool";
 import { HashTool } from "./hash-tool";
 import { JwtTool } from "./jwt-tool";
 import { Base64ImageTool } from "./base64-image-tool";
+import { PlaceholderTool } from "./placeholder-tool";
 
 export function ToolClient({ slug }: { slug: string }) {
   const tool = getTool(slug);
@@ -58,6 +59,8 @@ export function ToolClient({ slug }: { slug: string }) {
       return <JwtTool />;
     case "base64image":
       return <Base64ImageTool />;
+    case "placeholder":
+      return <PlaceholderTool options={tool.options} />;
     default:
       return <ToolRunner tool={tool} />;
   }

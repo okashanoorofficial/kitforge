@@ -1,4 +1,4 @@
-import { chk, num, sel, tool, txt } from "./helpers";
+import { chk, colorOpt, num, sel, tool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 const image = (
@@ -105,4 +105,39 @@ export const imageTools: Tool[] = [
     "A compact photo editor: brightness, contrast, saturation, filters, rotate and export — all local.",
     [num("brightness", "Brightness", 100, { min: 0, max: 200 }), num("contrast", "Contrast", 100, { min: 0, max: 200 }), num("saturate", "Saturation", 100, { min: 0, max: 200 }), sel("filter", "Look", "none", [["none", "Original"], ["mono", "Mono"], ["sepia", "Sepia"], ["warm", "Warm"], ["cool", "Cool"], ["noir", "Noir"]])],
     { keywords: ["photo editor", "image editor", "filters"] }),
+
+  image("meme-generator", "Meme Generator", "Top and bottom text on any image.",
+    "Add classic meme caption text to the top and bottom of an image, with a bold outlined font.",
+    [txt("top", "Top text", ""), txt("bottom", "Bottom text", ""), num("size", "Text size %", 9, { min: 3, max: 20 })],
+    { keywords: ["meme generator", "meme maker", "caption image"] }),
+
+  image("duotone-image", "Duotone Image", "Two-colour tint from blacks to whites.",
+    "Convert an image to a duotone: shadows become one colour and highlights another, the movie-poster look.",
+    [colorOpt("shadow", "Shadow colour", "#111827"), colorOpt("highlight", "Highlight colour", "#f59e0b")],
+    { keywords: ["duotone", "two tone image"] }),
+
+  image("color-blind-simulator", "Colour Blindness Simulator", "See an image as common colour-vision types do.",
+    "Simulate protanopia, deuteranopia, tritanopia and full colour blindness on any image to check designs are safe.",
+    [sel("type", "Vision type", "deuteranopia", [["protanopia", "Protanopia (red-blind)"], ["deuteranopia", "Deuteranopia (green-blind)"], ["tritanopia", "Tritanopia (blue-blind)"], ["achromatopsia", "Achromatopsia (no colour)"]])],
+    { keywords: ["color blindness", "colour blind simulator", "accessibility check"] }),
+
+  image("sharpen-image", "Sharpen Image", "Increase edge contrast and perceived detail.",
+    "Sharpen a photo with a convolution filter; raise the amount for softer or higher-resolution images.",
+    [num("amount", "Strength", 0.8, { min: 0, max: 3, step: 0.1 })],
+    { keywords: ["sharpen image", "enhance photo", "deblur"] }),
+
+  image("vignette-image", "Vignette Effect", "Darken the edges to focus the centre.",
+    "Add a photographic vignette that darkens the corners while keeping the middle untouched.",
+    [num("strength", "Strength %", 55, { min: 5, max: 100 })],
+    { keywords: ["vignette", "dark edges photo"] }),
+
+  image("image-to-size", "Compress to KB", "Shrink an image to a target file size.",
+    "Fit an image under a chosen size in KB (for uploads with limits) by searching quality, then dimensions, automatically.",
+    [num("targetKb", "Target size (KB)", 200, { min: 10, max: 10000 }), sel("format", "Format", "jpeg", [["jpeg", "JPEG"], ["webp", "WebP"]])],
+    { keywords: ["compress to 200kb", "image to kb", "reduce image size exact"] }),
+
+  image("image-to-ascii", "Image to ASCII Art", "Turn a photo into text art.",
+    "Convert any image into ASCII characters, width you choose — print it, paste it, frame it.",
+    [num("width", "Width in characters", 100, { min: 10, max: 400 }), sel("charset", "Character set", "standard", [["standard", "Standard .:-=+*#%@"], ["blocks", "Blocks ░▒▓█"], ["minimal", "Minimal .:oO"]]), chk("invert", "Invert brightness", false)],
+    { output: "text", keywords: ["ascii art", "image to text", "ascii image"] }),
 ];

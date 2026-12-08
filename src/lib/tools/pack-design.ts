@@ -1,4 +1,4 @@
-import { chk, colorOpt, num, sel, textTool, txt, genTool } from "./helpers";
+import { area, chk, colorOpt, num, sel, textTool, tool, txt, genTool } from "./helpers";
 import type { Tool } from "./types";
 
 // --- colour maths -----------------------------------------------------------
@@ -266,5 +266,250 @@ export const designTools: Tool[] = [
     worksWith: ["color", "none"],
     options: [colorOpt("c", "Colour", "#ff4d00")],
     generate: (o) => describe(parseColor(o.c) ?? { r: 255, g: 77, b: 0 }),
+  }),
+
+  textTool("font-size-converter", "Font Size Converter", "design", {
+    tagline: "px, rem, pt and em — all four at once.",
+    summary: "Convert a font size between pixels, rem, points and em, with the base size of your choice.",
+    keywords: ["font size converter", "px to rem", "rem to px"],
+    worksWith: ["none"],
+    options: [
+      num("value", "Value", 18, { step: 0.5 }),
+      sel("unit", "It is in", "px", [["px", "px"], ["rem", "rem"], ["pt", "pt"], ["em", "em"]]),
+      num("base", "Base font size (px)", 16, { min: 8, max: 32 }),
+    ],
+    run: (_, o) => {
+      const v = Number(o.value);
+      const base = Number(o.base || 16);
+      const px = o.unit === "px" ? v : o.unit === "rem" || o.unit === "em" ? v * base : (v * 96) / 72;
+      const f = (n: number) => Number(n.toPrecision(6)).toString();
+      return `px   ${f(px)}\nrem  ${f(px / 16)}\nem   ${f(px / base)}\npt   ${f((px * 72) / 96)}\n%    ${f((px / base) * 100)} (of ${base}px)`;
+    },
+  }),
+
+  textTool("line-height-calculator", "Line Height Calculator", "design", {
+    tagline: "Line height as a ratio, percent and pixels.",
+    summary: "Work out line-height in all its forms from a font size and a line height value.",
+    keywords: ["line height", "leading calculator", "css line-height"],
+    worksWith: ["none"],
+    options: [num("font", "Font size (px)", 18), num("line", "Line height (px)", 28)],
+    run: (_, o) => {
+      const font = Number(o.font);
+      const line = Number(o.line);
+      if (!(font > 0)) return "Font size must be above zero.";
+      return `Unitless   ${(line / font).toFixed(3)}\nPercent      ${((line / font) * 100).toFixed(1)}%\nPixels       ${line}px\nRem          ${(line / 16).toFixed(3)}rem`;
+    },
+  }),
+
+  genTool("css-border-generator", "CSS Border Generator", "design", {
+    tagline: "Width, style, colour and radius — as CSS.",
+    summary: "Generate a CSS border declaration with width, style, colour and corner radius.",
+    keywords: ["css border", "border generator"],
+    worksWith: ["color", "none"],
+    options: [
+      num("width", "Width (px)", 2, { min: 0, max: 40 }),
+      sel("style", "Style", "solid", [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["double", "Double"], ["groove", "Groove"], ["ridge", "Ridge"], ["inset", "Inset"], ["outset", "Outset"]]),
+      colorOpt("color", "Colour", "#ff4d00"),
+      num("radius", "Radius (px)", 12, { min: 0, max: 200 }),
+    ],
+    generate: (o) => `border: ${o.width}px ${o.style} ${o.color};\nborder-radius: ${o.radius}px;`,
+  }),
+
+  genTool("text-shadow-generator", "Text Shadow Generator", "design", {
+    tagline: "Layered text shadows with copy-ready CSS.",
+    summary: "Design a CSS text-shadow with offset, blur, colour and opacity.",
+    keywords: ["text shadow", "css text-shadow"],
+    worksWith: ["color", "none"],
+    options: [num("x", "X offset", 0, { min: -40, max: 40 }), num("y", "Y offset", 4, { min: -40, max: 40 }), num("blur", "Blur", 12, { min: 0, max: 100 }), colorOpt("color", "Colour", "#000000"), num("opacity", "Opacity %", 35, { min: 0, max: 100 })],
+    generate: (o) => {
+      const a = Math.round((o.opacity / 100) * 255).toString(16).padStart(2, "0");
+      return `text-shadow: ${o.x}px ${o.y}px ${o.blur}px ${o.color}${a};`;
+    },
+  }),
+
+  genTool("flexbox-generator", "Flexbox Generator", "design", {
+    tagline: "A flex container as ready-to-paste CSS.",
+    summary: "Generate CSS for a flexbox container: direction, justification, alignment, wrapping and gap.",
+    keywords: ["flexbox generator", "css flex"],
+    worksWith: ["none"],
+    options: [
+      sel("direction", "Direction", "row", [["row", "Row"], ["row-reverse", "Row reverse"], ["column", "Column"], ["column-reverse", "Column reverse"]]),
+      sel("justify", "Justify content", "center", [["flex-start", "Start"], ["flex-end", "End"], ["center", "Center"], ["space-between", "Space between"], ["space-around", "Space around"], ["space-evenly", "Space evenly"]]),
+      sel("align", "Align items", "center", [["stretch", "Stretch"], ["flex-start", "Start"], ["flex-end", "End"], ["center", "Center"], ["baseline", "Baseline"]]),
+      sel("wrap", "Wrap", "wrap", [["nowrap", "No wrap"], ["wrap", "Wrap"], ["wrap-reverse", "Wrap reverse"]]),
+      num("gap", "Gap (px)", 16, { min: 0, max: 200 }),
+    ],
+    generate: (o) => `.container {\n  display: flex;\n  flex-direction: ${o.direction};\n  justify-content: ${o.justify};\n  align-items: ${o.align};\n  flex-wrap: ${o.wrap};\n  gap: ${o.gap}px;\n}`,
+  }),
+
+  genTool("grid-generator", "CSS Grid Generator", "design", {
+    tagline: "A grid container as ready-to-paste CSS.",
+    summary: "Generate CSS grid declarations: column and row templates with a gap.",
+    keywords: ["grid generator", "css grid"],
+    worksWith: ["none"],
+    options: [
+      num("cols", "Columns", 3, { min: 1, max: 12 }),
+      num("rows", "Rows (0 = auto)", 0, { min: 0, max: 12 }),
+      num("gap", "Gap (px)", 16, { min: 0, max: 200 }),
+      sel("rowH", "Row height", "auto", [["auto", "Auto"], ["1fr", "1fr"], ["120px", "120px"], ["min-content", "Min content"]]),
+    ],
+    generate: (o) => {
+      const L = [".container {", "  display: grid;", `  grid-template-columns: repeat(${o.cols}, 1fr);`];
+      if (Number(o.rows) > 0) L.push(`  grid-template-rows: repeat(${o.rows}, ${o.rowH});`);
+      L.push(`  gap: ${o.gap}px;`, "}");
+      return L.join("\n");
+    },
+  }),
+
+  genTool("easing-presets", "Easing Function Presets", "design", {
+    tagline: "Battle-tested cubic-bezier curves, searchable.",
+    summary: "Browse a library of named easing curves with their cubic-bezier values and CSS transitions, ready to paste.",
+    keywords: ["easing functions", "cubic bezier", "animation timing"],
+    worksWith: ["code", "none"],
+    options: [txt("search", "Search presets", "")],
+    generate: (o) => {
+      const presets: [string, string, string][] = [
+        ["ease (CSS default)", "cubic-bezier(0.25, 0.1, 0.25, 1)", "The browser default curve."],
+        ["ease-in-out (material standard)", "cubic-bezier(0.4, 0, 0.2, 1)", "Material Design's standard easing."],
+        ["ease-out (material)", "cubic-bezier(0, 0, 0.2, 1)", "Fast start, gentle landing; good for entrances."],
+        ["ease-in (material)", "cubic-bezier(0.4, 0, 1, 1)", "Slow start, accelerating exit."],
+        ["spring / overshoot", "cubic-bezier(0.34, 1.56, 0.64, 1)", "Snaps past the target then settles."],
+        ["ease-out-back", "cubic-bezier(0.34, 1.56, 0.64, 1)", "Playful overshoot for pop-ins."],
+        ["ease-out-expo", "cubic-bezier(0.16, 1, 0.3, 1)", "Very fast start, long gentle approach."],
+        ["ease-in-out-quart", "cubic-bezier(0.76, 0, 0.24, 1)", "Dramatic, smooth both ends."],
+        ["ease-out-quint", "cubic-bezier(0.22, 1, 0.36, 1)", "Editorial sites love this one."],
+        ["ease-out-circ", "cubic-bezier(0, 0, 0.37, 1)", "Circular ease-out."],
+        ["ease-out-quad", "cubic-bezier(0.5, 1, 0.89, 1)", "Quadratic ease-out."],
+        ["ease-in-quad", "cubic-bezier(0.11, 0, 0.5, 0)", "Quadratic ease-in."],
+        ["anticipation (ease-in-back)", "cubic-bezier(0.36, 0, 0.66, -0.56)", "Pulls back before moving forward."],
+        ["linear", "cubic-bezier(0, 0, 1, 1)", "Constant speed."],
+      ];
+      const q = String(o.search ?? "").toLowerCase();
+      const hits = presets.filter(([n, , d]) => !q || n.toLowerCase().includes(q) || d.toLowerCase().includes(q));
+      if (!hits.length) return "No presets match that search.";
+      return hits.map(([n, v, d]) => `${n}\n  ${v}\n  transition: all .3s ${v};\n  ${d}`).join("\n\n");
+    },
+  }),
+
+  genTool("letter-favicon", "Letter Favicon Generator", "design", {
+    tagline: "A simple SVG favicon from one letter.",
+    summary: "Create a clean SVG favicon from a letter or short text with your colours and shape, ready to save as .svg.",
+    keywords: ["favicon svg", "letter favicon", "svg icon generator"],
+    worksWith: ["color", "none"],
+    options: [
+      txt("text", "Letter or text", "K"),
+      colorOpt("bg", "Background", "#141416"),
+      colorOpt("fg", "Letter colour", "#f5f2ec"),
+      sel("shape", "Shape", "rounded", [["rounded", "Rounded square"], ["circle", "Circle"], ["square", "Square"]]),
+    ],
+    generate: (o) => {
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const t = String(o.text ?? "K").slice(0, 2) || "K";
+      const bgEl = o.shape === "circle"
+        ? `<circle cx="32" cy="32" r="30" fill="${o.bg}"/>`
+        : o.shape === "square"
+          ? `<rect width="64" height="64" fill="${o.bg}"/>`
+          : `<rect width="64" height="64" rx="14" fill="${o.bg}"/>`;
+      const fs = t.length === 1 ? 36 : 26;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">\n  ${bgEl}\n  <text x="32" y="33" font-family="Inter Tight, Arial, sans-serif" font-size="${fs}" font-weight="700" fill="${o.fg}" text-anchor="middle" dominant-baseline="middle">${esc(t)}</text>\n</svg>`;
+    },
+  }),
+
+  genTool("css-variables-generator", "CSS Variables Generator", "design", {
+    tagline: "A palette in, tokens out — CSS, Tailwind or JSON.",
+    summary: "Turn a list of hex colours into design tokens: CSS custom properties, a Tailwind colour object, or JSON.",
+    keywords: ["css variables", "design tokens", "tailwind colors"],
+    worksWith: ["color", "code", "none"],
+    options: [
+      area("colors", "Colours (one per line)", "#ff4d00\n#ffb300\n#141416\n#f5f2ec"),
+      txt("name", "Token name prefix", "brand"),
+      sel("format", "Output format", "css", [["css", "CSS variables"], ["tailwind", "Tailwind colours"], ["json", "JSON tokens"]]),
+    ],
+    generate: (o) => {
+      const hexes = String(o.colors ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const parsed = hexes.map((h) => parseColor(h)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => toHex(c));
+      if (!parsed.length) return "Add at least one valid colour per line.";
+      const name = String(o.name ?? "brand").trim().replace(/[^a-zA-Z0-9-_]/g, "") || "brand";
+      if (o.format === "json") {
+        return JSON.stringify(Object.fromEntries(parsed.map((h, i) => [`${name}-${(i + 1) * 100}`, h])), null, 2);
+      }
+      if (o.format === "tailwind") {
+        return `colors: {\n${parsed.map((h, i) => `  '${name}-${(i + 1) * 100}': '${h}',`).join("\n")}\n}`;
+      }
+      return `:root {\n${parsed.map((h, i) => `  --${name}-${i + 1}: ${h};`).join("\n")}\n}`;
+    },
+  }),
+
+  textTool("complementary-color", "Complementary Colour", "design", {
+    tagline: "The colour opposite yours on the wheel.",
+    summary: "Find the complementary colour (180° away) of any hex, RGB or HSL colour, in every format.",
+    keywords: ["complementary color", "opposite color"],
+    worksWith: ["color", "text"],
+    placeholder: "#ff4d00",
+    run: (s) => {
+      const c = parseColor(s.split("\n")[0] ?? "");
+      return c ? describe(rotate(c, 180)) : "Enter a colour like #ff4d00.";
+    },
+  }),
+
+  textTool("triadic-colors", "Triadic Colours", "design", {
+    tagline: "Three colours, evenly spaced at 120°.", 
+    summary: "Generate a triadic colour scheme from one base colour, in HEX with HSL values.",
+    keywords: ["triadic colors", "color harmony"],
+    worksWith: ["color", "text"],
+    placeholder: "#ff4d00",
+    run: (s) => {
+      const c = parseColor(s.split("\n")[0] ?? "");
+      if (!c) return "Enter a colour like #ff4d00.";
+      return [c, rotate(c, 120), rotate(c, 240)]
+        .map((x) => { const h = rgbToHsl(x); return `${toHex(x)}   ${h.h.toFixed(0)}° ${h.s.toFixed(0)}% ${h.l.toFixed(0)}%`; })
+        .join("\n");
+    },
+  }),
+
+  textTool("hex-to-rgb", "Hex to RGB", "design", {
+    tagline: "Quick hex → rgb() conversion.", 
+    summary: "Convert hex colours (with or without #) to RGB values, one per line.",
+    keywords: ["hex to rgb", "hex converter"],
+    worksWith: ["color", "text"],
+    placeholder: "#ff4d00",
+    run: (s) => s.split("\n").filter((l) => l.trim()).map((l) => {
+      const c = parseColor(l.trim());
+      return c ? `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})` : `${l.trim()}  →  not a colour`;
+    }).join("\n"),
+  }),
+
+  textTool("rgb-to-hex", "RGB to Hex", "design", {
+    tagline: "Quick rgb() → hex conversion.", 
+    summary: "Convert RGB colours — rgb(255, 77, 0) or just 255, 77, 0 — to hex, one per line.",
+    keywords: ["rgb to hex", "rgb converter"],
+    worksWith: ["color", "text"],
+    placeholder: "255, 77, 0",
+    run: (s) => s.split("\n").filter((l) => l.trim()).map((l) => {
+      const t = l.trim();
+      let c = parseColor(t);
+      if (!c) {
+        const parts = t.replace(/rgba?\(|\)/gi, "").split(/[,\s]+/).filter(Boolean).map(Number);
+        if (parts.length >= 3 && parts.slice(0, 3).every((n) => Number.isFinite(n))) c = { r: parts[0], g: parts[1], b: parts[2] };
+      }
+      return c ? toHex(c) : `${t}  →  not a colour`;
+    }).join("\n"),
+  }),
+
+  tool("placeholder-image", "Placeholder Image", "design", {
+    tagline: "Sized placeholder graphics for mockups and layouts.",
+    summary: "Generate a labelled placeholder image at any size for mockups, wireframes and layout work, then download PNG or JPEG.",
+    keywords: ["placeholder image", "placeholder generator", "dummy image"],
+    worksWith: ["none"],
+    kind: "custom",
+    ui: "placeholder",
+    options: [
+      num("width", "Width", 1200, { min: 16, max: 8000 }),
+      num("height", "Height", 628, { min: 16, max: 8000 }),
+      txt("text", "Label", ""),
+      colorOpt("bg", "Background", "#141416"),
+      colorOpt("fg", "Text colour", "#f3f0e9"),
+      sel("format", "Format", "png", [["png", "PNG"], ["jpeg", "JPEG"]]),
+    ],
   }),
 ];

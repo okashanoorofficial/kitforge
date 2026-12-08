@@ -924,4 +924,34 @@ export const textTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  genTool("fancy-text-generator", "Fancy Text Generator", "text", {
+    tagline: "Bold, italic, code, underline or fancy lettering.",
+    summary: "Turn plain text into styled fancy text — bold, italic, underlined, code-styled or Unicode fancy lettering.",
+    keywords: ["fancy text", "fancy font", "styled text", "bold text", "italic text", "fancy lettering"],
+    worksWith: ["text"],
+    options: [txt("text", "Text", "Hello World"), sel("style", "Style", "bold", [["bold", "Bold"], ["italic", "Italic"], ["underline", "Underline"], ["fancy", "Fancy lettering"], ["code", "Code"], ["strike", "Strikethrough"], ["smallcaps", "Small caps"]])],
+    generate: (o) => {
+      const t = String(o.text ?? "Hello");
+      const style = String(o.style ?? "bold");
+      const base = t;
+      if (style === "bold") return `**${base}**`;
+      if (style === "italic") return `*${base}*`;
+      if (style === "underline") return `__${base}__`;
+      if (style === "strike") return `~~${base}~~`;
+      if (style === "code") return "`" + base + "`";
+      if (style === "smallcaps") {
+        const small: Record<string, string> = { a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ", e: "ᴇ", f: "ꜰ", g: "ɢ", h: "ʜ", i: "ɪ", j: "ᴊ", k: "ᴋ", l: "ʟ", m: "ᴍ", n: "ɴ", o: "ᴏ", p: "ᴘ", q: "ǫ", r: "ʀ", s: "ꜱ", t: "ᴛ", u: "ᴜ", v: "ᴠ", w: "ᴡ", x: "x", y: "ʏ", z: "ᴢ" };
+        return Array.from(base).map((ch) => (/[a-z]/.test(ch) ? small[ch] : ch.toUpperCase())).join("");
+      }
+      const out = Array.from(base).map((ch) => {
+        const cp = ch.codePointAt(0) ?? 0;
+        if (cp >= 65 && cp <= 90) return String.fromCodePoint(0x1d400 + (cp - 65) * 26);
+        if (cp >= 97 && cp <= 122) return String.fromCodePoint(0x1d41a + (cp - 97) * 26);
+        if (cp >= 48 && cp <= 57) return String.fromCodePoint(0x1d7ce + (cp - 48));
+        return ch;
+      });
+      return out.join("");
+    },
+  }),
 ];

@@ -1630,4 +1630,97 @@ export const utilityTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  textTool("inflation-calculator", "Inflation Calculator", "utilities", {
+    tagline: "What is money worth right now?",
+    summary: "Shrink or inflate an amount across years using a yearly inflation rate, or find the rate between two values.",
+    keywords: ["inflation", "inflation calculator", "cost of living", "deflation", "purchasing power"],
+    worksWith: ["text"],
+    options: [num("amount", "Amount", 1000), num("rate", "Inflation %", 3, { min: -5, max: 50 }), num("years", "Years", 10, { min: 1, max: 100 })],
+    run: (_s, o) => {
+      const amount = Number(o.amount);
+      const rate = Number(o.rate) / 100;
+      const years = Number(o.years);
+      const value = amount * Math.pow(1 + rate, years);
+      const real = amount / Math.pow(1 + rate, years);
+      const cagr = years ? Math.pow(value / amount, 1 / years) - 1 : 0;
+      return [
+        `Future value      ${money(value)}`,
+        `Real value now     ${money(real)}`,
+        `Inflation rate    ${(rate * 100).toFixed(2)}% / yr`,
+        `CAGR               ${(cagr * 100).toFixed(2)}%`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("roas-calculator", "ROAS Calculator", "utilities", {
+    tagline: "Return on ad spend.",
+    summary: "Work out return on ad spend from revenue and ad spend, and the break-even ROAS.",
+    keywords: ["roas", "return on ad spend", "marketing", "revenue"],
+    worksWith: ["text"],
+    options: [num("revenue", "Revenue", 10000), num("spend", "Ad spend", 2000)],
+    run: (_s, o) => {
+      const revenue = Number(o.revenue);
+      const spend = Number(o.spend);
+      const roas = spend ? revenue / spend : 0;
+      const margin = revenue - spend;
+      const breakEven = spend ? 1 / roas : 0;
+      return [
+        `ROAS              ${roas.toFixed(2)}x`,
+        `Revenue           ${money(revenue)}`,
+        `Ad spend          ${money(spend)}`,
+        `Gross profit      ${money(margin)}`,
+        `Break-even ROAS   ${breakEven.toFixed(2)}x`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("revenue-calculator", "Revenue Calculator", "utilities", {
+    tagline: "Forecast revenue from units, price and growth.",
+    summary: "Project revenue over months from unit price, units sold, and growth rate.",
+    keywords: ["revenue", "forecast", "sales", "income"],
+    worksWith: ["text"],
+    options: [num("price", "Unit price", 20), num("units", "Units sold", 100, { min: 0 }), num("growth", "Monthly growth %", 5, { min: -90, max: 900 }), num("months", "Months", 12, { min: 1, max: 120 })],
+    run: (_s, o) => {
+      const price = Number(o.price);
+      const units = Number(o.units);
+      const growth = Number(o.growth) / 100;
+      const months = Number(o.months);
+      let total = 0;
+      let revenue = 0;
+      let current = units;
+      for (let i = 0; i < months; i++) {
+        revenue += current * price;
+        total += revenue;
+        current = Math.round(current * (1 + growth));
+      }
+      return [
+        `Revenue           ${money(total)}`,
+        `Avg monthly       ${money(revenue / months)}`,
+        `Price per unit    ${money(price)}`,
+        `Units sold        ${units}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("sip-calculator", "SIP Calculator", "utilities", {
+    tagline: "Retirement monthly investment planner.",
+    summary: "Estimate the future value of monthly investments with a compounding annual return.",
+    keywords: ["sip", "retirement", "investing", "future value", "compound"],
+    worksWith: ["text"],
+    options: [num("monthly", "Monthly investment", 2500), num("return", "Annual return %", 12, { min: 0, max: 30 }), num("years", "Years", 20, { min: 1, max: 60 })],
+    run: (_s, o) => {
+      const monthly = Number(o.monthly);
+      const r = Number(o.return) / 100 / 12;
+      const years = Number(o.years);
+      const n = years * 12;
+      const fv = monthly * (r === 0 ? n : (Math.pow(1 + r, n) - 1) / r);
+      return [
+        `Future value      ${money(fv)}`,
+        `Monthly invest    ${money(monthly)}`,
+        `Annual return     ${Number(o.return)}%`,
+        `Years             ${years}`,
+      ].join("\n");
+    },
+  }),
 ];

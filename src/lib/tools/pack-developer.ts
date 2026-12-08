@@ -1663,4 +1663,26 @@ export const developerTools: Tool[] = [
       return snippet;
     },
   }),
+
+  textTool("github-url-parser", "GitHub URL Parser", "developer", {
+    tagline: "Break a GitHub link into owner, repo and path.",
+    summary: "Split a GitHub URL into owner, repository, branch or tag, and the file path underneath.",
+    keywords: ["github url", "github link", "repo url", "github parser", "owner repo"],
+    worksWith: ["code"],
+    options: [txt("url", "GitHub URL", "https://github.com/okashanoorofficial/kitforge/tree/main/src")],
+    run: (s, o) => {
+      const u = String(s ?? String(o.url ?? "")).trim();
+      const m = u.match(/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(\/([\w.\/-]*))?/);
+      if (!m) return "That does not look like a GitHub URL.";
+      const owner = m[1];
+      const repo = m[2];
+      const path = m[4] ?? "";
+      const branch = path.split("/")[0] || "main";
+      const file = path.split("/").slice(1).join("/") || null;
+      const out = [`Owner        ${owner}`, `Repo         ${repo}`, `Branch/Tag  ${branch}`];
+      if (file) out.push(`File         ${file}`);
+      if (path.includes("/pull/")) out.push(`Pull/PR      #${path.split("/pull/")[1]?.split("/")[0] ?? ""}`);
+      return out.join("\n");
+    },
+  }),
 ];

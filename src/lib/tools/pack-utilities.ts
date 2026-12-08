@@ -1723,4 +1723,123 @@ export const utilityTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  textTool("average-calculator", "Average Calculator", "utilities", {
+    tagline: "Mean, median, mode and range of numbers.",
+    summary: "Compute average-style statistics over any list of numbers.",
+    keywords: ["average", "mean", "median", "mode", "statistics"],
+    worksWith: ["text"],
+    options: [txt("values", "Values (comma separated)", "1,2,3,4,5")],
+    run: (s) => {
+      const nums = s.split(/[\s,]+/).map((x) => Number(x.trim())).filter((n) => !Number.isNaN(n));
+      if (!nums.length) return "No numbers found.";
+      const sorted = [...nums].sort((a, b) => a - b);
+      const sum = nums.reduce((a, b) => a + b, 0);
+      const mean = sum / nums.length;
+      const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0;
+      const mode = (() => {
+        const counts = new Map<string, number>();
+        for (const n of nums) { const k = String(n); counts.set(k, (counts.get(k) ?? 0) + 1); }
+        let best = 0; let bestKey = "";
+        for (const [k, v] of counts) if (v > best) { best = v; bestKey = k; }
+        return best > 1 ? bestKey : "n/a";
+      })();
+      const variance = nums.length > 1 ? nums.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (nums.length - 1) : 0;
+      return [
+        `Count         ${nums.length}`,
+        `Sum           ${sum}`,
+        `Average       ${mean.toFixed(4)}`,
+        `Median        ${median}`,
+        `Mode          ${mode}`,
+        `Std dev       ${Math.sqrt(variance).toFixed(4)}`,
+        `Range         ${sorted[sorted.length - 1] - sorted[0]}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("exponent-calculator", "Exponent Calculator", "utilities", {
+    tagline: "Powers, roots and squares of numbers.",
+    summary: "Compute exponentiation, roots and squares for any base and exponent.",
+    keywords: ["exponent", "power", "square", "root", "math"],
+    worksWith: ["text"],
+    options: [num("base", "Base", 2), num("exp", "Exponent", 10, { min: -10, max: 10 })],
+    run: (_s, o) => {
+      const base = Number(o.base);
+      const exp = Number(o.exp);
+      const pow = Math.pow(base, exp);
+      const root = exp === 0 ? 1 : Math.pow(base, 1 / exp);
+      return [
+        `Result        ${pow}`,
+        `Root (${exp === 0 ? 0 : exp} root)  ${root}`,
+        `Square        ${base * base}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("logarithm-calculator", "Logarithm Calculator", "utilities", {
+    tagline: "Natural and base-10 logs.",
+    summary: "Compute natural log (ln) and base-10 log (log10) of any positive number.",
+    keywords: ["logarithm", "ln", "log", "math", "natural log"],
+    worksWith: ["text"],
+    options: [num("value", "Value", Math.E)],
+    run: (_s, o) => {
+      const v = Number(o.value);
+      if (!(v > 0)) return "Logarithms need a positive number.";
+      return [
+        `ln(${v})         ${Math.log(v)}`,
+        `log10(${v})      ${Math.log10(v)}`,
+        `log base e      ${Math.log(v)}`,
+        `log base 10     ${Math.log10(v)}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("modulo-calculator", "Modulo Calculator", "utilities", {
+    tagline: "Remainder of division.",
+    summary: "Compute the remainder of dividing two numbers, plus the quotient.",
+    keywords: ["modulo", "mod", "remainder", "division"],
+    worksWith: ["text"],
+    options: [num("a", "Dividend (A)", 17), num("b", "Divisor (B)", 5)],
+    run: (_s, o) => {
+      const a = Number(o.a);
+      const b = Number(o.b);
+      const q = b ? Math.floor(a / b) : 0;
+      const r = b ? a % b : 0;
+      return [
+        `Quotient       ${q}`,
+        `Remainder      ${r}`,
+        `Modulo         ${a} % ${b} = ${r}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("calorie-calculator", "Calorie Calculator", "utilities", {
+    tagline: "Maintenance calories from BMR.",
+    summary: "Estimate daily calorie needs from BMR with activity multipliers.",
+    keywords: ["calories", "calorie calculator", "bmr", "tdee", "diet"],
+    worksWith: ["text"],
+    options: [
+      sel("sex", "Sex", "male", [["male", "Male"], ["female", "Female"]]),
+      num("weight", "Weight (kg)", 70),
+      num("height", "Height (cm)", 175),
+      num("age", "Age", 25),
+      sel("activity", "Activity", "sedentary", [["sedentary", "Sedentary (1.2)"], ["light", "Light (1.375)"], ["moderate", "Moderate (1.55)"], ["active", "Active (1.725)"], ["athlete", "Athlete (1.9)"]]),
+    ],
+    run: (_s, o) => {
+      const weight = Number(o.weight);
+      const height = Number(o.height);
+      const age = Number(o.age);
+      const bmr = 10 * weight + 6.25 * height - 5 * age + (o.sex === "male" ? 5 : -161);
+      const mult = parseFloat(String(o.activity ?? "sedentary").replace("sedentary", "1.2").replace("light", "1.375").replace("moderate", "1.55").replace("active", "1.725").replace("athlete", "1.9")) || 1.2;
+      const tdee = bmr * mult;
+      return [
+        `BMR            ${Math.round(bmr)} kcal`,
+        `TDEE          ${Math.round(tdee)} kcal`,
+        `Activity      ${o.activity}`,
+        `Weight        ${weight} kg`,
+        `Height        ${height} cm`,
+        `Age           ${age}`,
+      ].join("\n");
+    },
+  }),
 ];

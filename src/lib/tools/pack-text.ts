@@ -997,4 +997,23 @@ export const textTools: Tool[] = [
       return out.length ? out.join("\n") : "No headings found.";
     },
   }),
+
+  textTool("extract-phone-numbers", "Extract Phone Numbers", "text", {
+    tagline: "Pull every phone number out of text.",
+    summary: "Find all phone numbers in a block of text, local and international formats.",
+    keywords: ["phone numbers", "extract phone", "phone extractor", "text to phone"],
+    worksWith: ["text"],
+    options: [txt("pattern", "Pattern override (blank = auto)", "")],
+    run: (s, o) => {
+      const src = String(o.pattern ?? "").trim();
+      const re = src ? new RegExp(src) : /\+?[0-9][0-9\s().-]{7,}[0-9]/g;
+      const found = String(s ?? "").match(re) ?? [];
+      const uniq = [...new Set(found.map((f) => f.replace(/[\s().-]/g, "")))];
+      if (!uniq.length) return "No phone numbers found.";
+      return [
+        `${uniq.length} number${uniq.length === 1 ? "" : "s"}:`,
+        ...uniq.slice(0, 50).map((n, i) => `  ${i + 1}. +${n.replace(/^0/, "")}`),
+      ].join("\n");
+    },
+  }),
 ];

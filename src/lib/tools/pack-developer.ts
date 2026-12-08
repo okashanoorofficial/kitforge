@@ -1748,4 +1748,31 @@ export const developerTools: Tool[] = [
       return [`Extension   .${ext}`, `MIME        ${mime}`, `Family      ${family}`].join("\n");
     },
   }),
+
+  textTool("subnet-calculator", "Subnet Calculator", "developer", {
+    tagline: "Network, broadcast and host range for any prefix.",
+    summary: "Work out network address, broadcast address and usable hosts for an IPv4 subnet.",
+    keywords: ["subnet", "subnet calculator", "network", "cidr", "ipv4"],
+    worksWith: ["text", "code"],
+    options: [txt("cidr", "CIDR (e.g. 192.168.1.0/24)", "192.168.1.0/24")],
+    run: (s, o) => {
+      const m = String(o.cidr ?? "").trim().match(/^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/);
+      if (!m) return "Enter a CIDR like 192.168.1.0/24.";
+      const octets = m[1].split(".").map(Number);
+      const ip = octets.reduce((acc, v, i) => acc + (v || 0) * 256 ** (3 - i), 0);
+      const prefix = Number(m[2]);
+      const size = Math.pow(2, 32 - prefix);
+      const network = ip & ~(size - 1);
+      const broadcast = network + size - 1;
+      const hosts = Math.max(0, size - 2);
+      const toIp = (n: number) => [0, 0, 0, 0].map((_, i) => Math.floor(n / 256 ** (3 - i)) % 256).join(".");
+      return [
+        `Network        ${toIp(network)}/${prefix}`,
+        `Broadcast      ${toIp(broadcast)}`,
+        `First host     ${toIp(network + 1)}`,
+        `Last host      ${toIp(broadcast - 1)}`,
+        `Usable hosts   ${hosts}`,
+      ].join("\n");
+    },
+  }),
 ];

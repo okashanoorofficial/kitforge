@@ -562,6 +562,98 @@ async function processPdf(tool: string, files: File[], o: Record<string, any>): 
     return { files: [{ name: `${baseName(files[0].name)}-numbered.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }] };
   }
 
+  if (tool === "pdf-flip") {
+    for (const p of doc.getPages()) {
+      const { width, height } = p.getSize();
+      if (String(o.dir ?? "h") === "v") {
+        p.translateContent(0, height);
+        p.scaleContent(1, -1);
+      } else {
+        p.translateContent(width, 0);
+        p.scaleContent(-1, 1);
+      }
+    }
+    return { files: [{ name: `${baseName(files[0].name)}-flipped.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }] };
+  }
+
+  if (tool === "pdf-metadata-editor") {
+    const setIf = (v: any, fn: (s: string) => void) => {
+      const t = String(v ?? "").trim();
+      if (t) fn(t);
+    };
+    setIf(o.title, (v) => doc.setTitle(v));
+    setIf(o.author, (v) => doc.setAuthor(v));
+    setIf(o.subject, (v) => doc.setSubject(v));
+    setIf(o.keywords, (v) => doc.setKeywords(v.split(",").map((x) => x.trim()).filter(Boolean)));
+    setIf(o.creator, (v) => doc.setCreator(v));
+    const saved = await doc.save();
+    return {
+      files: [{ name: `${baseName(files[0].name)}-metadata.pdf`, blob: bytesBlob(saved, "application/pdf") }],
+      info: [
+        { label: "Title", value: doc.getTitle() || "—" },
+        { label: "Author", value: doc.getAuthor() || "—" },
+        { label: "Subject", value: doc.getSubject() || "—" },
+        { label: "Keywords", value: doc.getKeywords() || "—" },
+      ],
+    };
+  }
+
+  if (tool === "pdf-add-blank-pages") {
+    const count = Math.max(1, Math.min(100, Math.round(Number(o.count ?? 1))));
+    const atRaw = String(o.at ?? "").trim();
+    if (!atRaw) {
+      for (let i = 0; i < count; i++) doc.addPage();
+    } else {
+      const at = Math.max(0, Math.min(total, Math.round(Number(atRaw)) || 0));
+      for (let i = 0; i < count; i++) doc.insertPage(at);
+    }
+    return {
+      files: [{ name: `${baseName(files[0].name)}-extended.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }],
+      info: [{ label: "Pages now", value: String(doc.getPageCount()) }],
+    };
+  }
+
+  if (tool === "pdf-page-size") {
+    const sizes: Record<string, [number, number]> = {
+      a3: [841.89, 1190.55],
+      a4: [595.28, 841.89],
+      a5: [419.53, 595.28],
+      letter: [612, 792],
+      legal: [612, 1008],
+    };
+    const [tw, th] = sizes[String(o.size ?? "a4")] ?? sizes.a4;
+    const outDoc = await PDFDocument.create();
+    for (const page of doc.getPages()) {
+      const embedded = await outDoc.embedPage(page);
+      const landscape = o.size === "a4" ? embedded.width > embedded.height : false;
+      const pw = landscape ? th : tw;
+      const ph = landscape ? tw : th;
+      const newPage = outDoc.addPage([pw, ph]);
+      const fit = String(o.fit ?? "fit") === "fit";
+      const scale = fit ? Math.min(pw / embedded.width, ph / embedded.height) : 1;
+      const w = embedded.width * scale;
+      const h = embedded.height * scale;
+      newPage.drawPage(embedded, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
+    }
+    return { files: [{ name: `${baseName(files[0].name)}-resized.pdf`, blob: bytesBlob(await outDoc.save(), "application/pdf") }] };
+  }
+
+  if (tool === "pdf-sign") {
+    const font = await doc.embedFont(StandardFonts.TimesRomanItalic);
+    const name = String(o.name ?? "").trim() || "Signed";
+    const size = Number(o.size ?? 20);
+    for (const p of doc.getPages()) {
+      const { width } = p.getSize();
+      const w = font.widthOfTextAtSize(name, size);
+      const left = String(o.position ?? "bottom-right") === "bottom-left";
+      const x = left ? 48 : width - 48 - w;
+      const y = 56;
+      p.drawLine({ start: { x: left ? 48 : width - 48 - Math.max(w, 140), y }, end: { x: left ? 48 + Math.max(w, 140) : width - 48, y }, thickness: 0.75, color: rgb(0.15, 0.15, 0.15) });
+      p.drawText(name, { x, y: y + 8, size, font, color: rgb(0.1, 0.1, 0.35) });
+    }
+    return { files: [{ name: `${baseName(files[0].name)}-signed.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }] };
+  }
+
   // compress
   const blob = bytesBlob(await doc.save({ useObjectStreams: true }), "application/pdf");
   return { files: [{ name: `${baseName(files[0].name)}-compressed.pdf`, blob }] };
@@ -627,6 +719,74 @@ async function sha(algo: "SHA-1" | "SHA-256" | "SHA-512", buf: ArrayBuffer) {
 }
 
 async function processFile(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  if (tool === "file-to-base64") {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(new Error("Could not read that file."));
+      r.readAsDataURL(files[0]);
+    });
+    const text = String(o.format ?? "dataurl") === "raw" ? dataUrl.slice(dataUrl.indexOf(",") + 1) : dataUrl;
+    return { files: [], text };
+  }
+
+  if (tool === "checksum-compare") {
+    if (files.length < 2) return { files: [], text: "Add at least two files to compare their checksums." };
+    const lines: string[] = [];
+    const hashes: string[] = [];
+    for (const f of files) {
+      const h = await sha("SHA-256", await f.arrayBuffer());
+      hashes.push(h);
+      lines.push(`${f.name}\n  ${fmtSize(f.size)} · SHA-256 ${h}`);
+    }
+    const allSame = hashes.every((h) => h === hashes[0]);
+    lines.push("", allSame ? "Verdict: all files are identical (same SHA-256)." : "Verdict: files differ.");
+    return { files: [], text: lines.join("\n") };
+  }
+
+  if (tool === "duplicate-finder") {
+    const bySize = new Map<number, File[]>();
+    for (const f of files) {
+      const arr = bySize.get(f.size) ?? [];
+      arr.push(f);
+      bySize.set(f.size, arr);
+    }
+    const out: string[] = [];
+    let dupCount = 0;
+    for (const group of [...bySize.values()].filter((g) => g.length > 1)) {
+      const byHash = new Map<string, File[]>();
+      for (const f of group) {
+        const h = await sha("SHA-256", await f.arrayBuffer());
+        const arr = byHash.get(h) ?? [];
+        arr.push(f);
+        byHash.set(h, arr);
+      }
+      for (const [h, dupes] of byHash) {
+        if (dupes.length < 2) continue;
+        dupCount += dupes.length - 1;
+        out.push(`Identical files (${fmtSize(dupes[0].size)} each):`);
+        dupes.forEach((f) => out.push(`  ${f.name}`));
+        out.push(`  SHA-256 ${h}`, "");
+      }
+    }
+    return { files: [], text: dupCount ? out.join("\n") : `No duplicates found among ${files.length} files (${files.reduce((n, f) => n + f.size, 0) > 0 ? fmtSize(files.reduce((n, f) => n + f.size, 0)) : "0 B"} total).` };
+  }
+
+  if (tool === "hex-viewer") {
+    const limit = Math.max(16, Math.min(1048576, Math.round(Number(o.limit ?? 4096))));
+    const fullBuffer = await files[0].arrayBuffer();
+    const buf = new Uint8Array(fullBuffer.slice(0, limit));
+    const width = 16;
+    const out: string[] = [];
+    for (let i = 0; i < buf.length; i += width) {
+      const chunk = buf.slice(i, i + width);
+      const hexPart = Array.from({ length: width }, (_, j) => (j < chunk.length ? chunk[j].toString(16).padStart(2, "0") : "  ")).join(" ");
+      const ascii = Array.from(chunk).map((b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : ".")).join("");
+      out.push(`${i.toString(16).padStart(8, "0")}  ${hexPart}  |${ascii}|`);
+    }
+    return { files: [], text: out.join("\n") || "(empty file)" };
+  }
+
   if (tool === "zip-create") {
     const { zip } = await import("fflate");
     const entries: Record<string, Uint8Array> = {};
@@ -971,7 +1131,7 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
 export async function runProcessor(tool: string, files: File[], opts: Record<string, any>): Promise<ToolResult> {
   if (tool === "images-to-pdf") return imagesToPdf(files, opts);
   if (tool.startsWith("pdf-")) return processPdf(tool, files, opts);
-  if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer") return processFile(tool, files, opts);
+  if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
   if (tool === "zip-extract") return processZip(tool, files, opts);
   if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
   if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform") return processMedia(tool, files, opts);

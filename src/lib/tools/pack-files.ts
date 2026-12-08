@@ -80,4 +80,57 @@ export const fileTools: Tool[] = [
       num("width", "Max width (0 = keep)", 1600, { min: 0, max: 8000 }),
     ],
   }),
+
+  tool("file-to-base64", "File to Base64", "files", {
+    tagline: "Any file as a data URL or raw Base64 text.",
+    summary: "Encode any file — image, PDF, document — into a Base64 data URL or raw Base64 string you can paste into code, email or a form.",
+    keywords: ["file to base64", "data url", "base64 encode file"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    options: [sel("format", "Output format", "dataurl", [["dataurl", "Data URL (data:…;base64,)"], ["raw", "Raw Base64 only"]])],
+  }),
+
+  tool("base64-to-file", "Base64 to File", "files", {
+    tagline: "Turn Base64 text back into a downloadable file.",
+    summary: "Decode a Base64 string or data URL back into the original file and download it, whatever the type.",
+    keywords: ["base64 to file", "decode base64 file"],
+    worksWith: ["text", "file"],
+    kind: "custom",
+    ui: "base64file",
+  }),
+
+  tool("checksum-compare", "Checksum Compare", "files", {
+    tagline: "Add two files and see whether they match.",
+    summary: "Compare the SHA-256 checksums of two (or more) files to verify a download or copy is byte-for-byte identical.",
+    keywords: ["compare checksums", "file diff", "verify file"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    multi: true,
+  }),
+
+  tool("duplicate-finder", "Duplicate File Finder", "files", {
+    tagline: "Find exact copies hiding in a file pile.",
+    summary: "Drop a set of files and find exact duplicates by size and SHA-256 hash — safe copies of the same content, whatever their names.",
+    keywords: ["duplicate finder", "find duplicates", "dedupe files"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    multi: true,
+  }),
+
+  tool("hex-viewer", "Hex Viewer", "files", {
+    tagline: "Read a file's raw bytes, xxd-style.",
+    summary: "View the first bytes of any file as a hex dump with an ASCII gutter — handy for identifying formats and inspecting headers.",
+    keywords: ["hex viewer", "hex dump file", "file hex"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    options: [num("limit", "Bytes to show", 4096, { min: 16, max: 1048576 })],
+  }),
 ];

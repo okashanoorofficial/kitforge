@@ -38,8 +38,12 @@ export function DocTool({
   const tax = subtotal * (Number(opts.tax) / 100);
   const total = subtotal + tax;
   const currency = String(opts.currency ?? "USD");
-  const title = slug === "invoice-generator" ? "Invoice" : slug === "receipt-generator" ? "Receipt" : "Quote";
-  const label = slug === "receipt-generator" ? "Receipt no." : slug === "quote-generator" ? "Quote no." : "Invoice no.";
+  const isPayslip = slug === "payslip-generator";
+  const title = isPayslip ? "Payslip" : slug === "invoice-generator" ? "Invoice" : slug === "receipt-generator" ? "Receipt" : "Quote";
+  const label = isPayslip ? "Payslip no." : slug === "receipt-generator" ? "Receipt no." : slug === "quote-generator" ? "Quote no." : "Invoice no.";
+  const partyLabel = isPayslip ? "Employee" : "Billed to";
+  const taxLabel = isPayslip ? "Deductions" : "Tax";
+  const totalLabel = isPayslip ? "Net pay" : "Total";
 
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -69,7 +73,7 @@ export function DocTool({
           </div>
 
           <div className="mt-6">
-            <p className="mono text-[10px] uppercase tracking-[0.16em] text-black/40">Billed to</p>
+            <p className="mono text-[10px] uppercase tracking-[0.16em] text-black/40">{partyLabel}</p>
             <p className="mt-1 text-[14px] font-semibold text-black">{opts.client || "—"}</p>
             <p className="mt-0.5 max-w-[260px] whitespace-pre-line text-[12px] text-black/55">{opts.clientAddress}</p>
           </div>
@@ -102,12 +106,12 @@ export function DocTool({
             </div>
             {Number(opts.tax) > 0 && (
               <div className="flex justify-between text-black/55">
-                <span>Tax ({opts.tax}%)</span>
+                <span>{taxLabel} ({opts.tax}%)</span>
                 <span className="tabular-nums">{money(tax, currency)}</span>
               </div>
             )}
             <div className="mt-2 flex justify-between border-t border-black/15 pt-2 text-[15px] font-semibold text-black">
-              <span>Total</span>
+              <span>{totalLabel}</span>
               <span className="tabular-nums">{money(total, currency)}</span>
             </div>
           </div>

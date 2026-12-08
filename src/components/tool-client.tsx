@@ -12,6 +12,7 @@ import { PlaceholderTool } from "./placeholder-tool";
 import { HmacTool } from "./hmac-tool";
 import { TotpTool } from "./totp-tool";
 import { AesTool } from "./aes-tool";
+import { Base64FileTool } from "./base64-file-tool";
 
 export function ToolClient({ slug }: { slug: string }) {
   const tool = getTool(slug);
@@ -70,6 +71,8 @@ export function ToolClient({ slug }: { slug: string }) {
       return <TotpTool />;
     case "aes":
       return <AesTool />;
+    case "base64file":
+      return <Base64FileTool />;
     default:
       return <ToolRunner tool={tool} />;
   }

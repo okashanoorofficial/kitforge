@@ -133,4 +133,100 @@ export const businessTools: Tool[] = [
       sel("currency", "Currency", "USD", [["USD", "$ USD"], ["PKR", "₨ PKR"], ["EUR", "€ EUR"], ["GBP", "£ GBP"], ["INR", "₹ INR"]]),
     ],
   }),
+
+  textTool("depreciation-calculator", "Depreciation Calculator", "business", {
+    tagline: "Straight-line and double-declining schedules.",
+    summary: "Schedule an asset's depreciation year by year, straight-line or double-declining balance, down to its salvage value.",
+    keywords: ["depreciation", "straight line depreciation", "book value"],
+    worksWith: ["none"],
+    options: [
+      num("cost", "Asset cost", 24000),
+      num("salvage", "Salvage value", 2000),
+      num("years", "Useful life (years)", 8),
+      sel("method", "Method", "straight", [["straight", "Straight line"], ["declining", "Double-declining balance"]]),
+    ],
+    run: (_, o) => {
+      const cost = Number(o.cost);
+      const salvage = Math.min(Number(o.salvage), cost);
+      const life = Math.max(1, Math.round(Number(o.years)));
+      const rows: string[] = ["Year   Depreciation   Accumulated   Book value"];
+      let book = cost;
+      let acc = 0;
+      for (let y = 1; y <= life; y++) {
+        const dep = o.method === "declining"
+          ? Math.min(book - salvage, book * (2 / life))
+          : (cost - salvage) / life;
+        const d = Math.max(0, dep);
+        acc += d;
+        book -= d;
+        rows.push(`${String(y).padEnd(6)} ${money(d).padStart(13)}  ${money(acc).padStart(12)}  ${money(book)}`);
+      }
+      return rows.join("\n");
+    },
+  }),
+
+  textTool("unit-economics-calculator", "Unit Economics Calculator", "business", {
+    tagline: "LTV, CAC payback and the LTV:CAC ratio.", 
+    summary: "Work out customer lifetime value, how the LTV:CAC ratio looks, and how many months to earn back acquisition cost.",
+    keywords: ["unit economics", "ltv cac", "customer lifetime value"],
+    worksWith: ["none"],
+    options: [
+      num("revenue", "Monthly revenue per customer", 49),
+      num("margin", "Gross margin %", 70),
+      num("lifetime", "Average lifetime (months)", 24),
+      num("cac", "CAC (acquisition cost)", 120),
+    ],
+    run: (_, o) => {
+      const monthlyGross = Number(o.revenue) * (Number(o.margin) / 100);
+      const ltv = monthlyGross * Number(o.lifetime);
+      const cac = Number(o.cac);
+      const ratio = cac > 0 ? ltv / cac : 0;
+      const payback = monthlyGross > 0 ? cac / monthlyGross : 0;
+      return `Gross LTV        ${money(ltv)}\nLTV : CAC        ${ratio ? ratio.toFixed(2) + " : 1" : "—"}${ratio >= 3 ? "  (healthy is roughly 3:1 or better)" : ratio > 0 && ratio < 1 ? "  (below 1 — losing money per customer)" : ""}\nCAC payback      ${payback ? payback.toFixed(1) + " months" : "—"}\nMonthly gross    ${money(monthlyGross)} per customer`;
+    },
+  }),
+
+  textTool("freelance-rate-calculator", "Freelance Rate Calculator", "business", {
+    tagline: "The day rate your target salary actually needs.", 
+    summary: "Work backwards from a target salary: add expenses, gross up for tax, and divide by billable days to get your day and hourly rates.",
+    keywords: ["freelance rate", "freelance day rate", "hourly rate freelancer"],
+    worksWith: ["none"],
+    options: [
+      num("salary", "Target annual salary", 60000),
+      num("expenses", "Annual expenses", 6000),
+      num("tax", "Tax set-aside %", 25),
+      num("days", "Billable days/year", 200),
+      num("hours", "Billable hours/day", 7),
+    ],
+    run: (_, o) => {
+      const tax = Number(o.tax);
+      if (tax >= 100) return "Tax set-aside must be under 100%.";
+      const needed = (Number(o.salary) + Number(o.expenses)) / (1 - tax / 100);
+      const days = Math.max(1, Number(o.days));
+      const dayRate = needed / days;
+      const hourly = dayRate / Math.max(1, Number(o.hours));
+      return `You need to bill     ${money(needed)} / year\nDay rate             ${money(dayRate)}\nHourly rate          ${money(hourly)}\nMonthly target       ${money(needed / 12)} (before ${o.tax}% tax set-aside)`;
+    },
+  }),
+
+  tool("payslip-generator", "Payslip Generator", "business", {
+    tagline: "A payslip with earnings, deductions and net pay.",
+    summary: "Create a payslip listing earnings lines and a deductions percentage, then print or save it as a PDF.",
+    keywords: ["payslip generator", "salary slip", "pay stub"],
+    worksWith: ["none"],
+    kind: "custom",
+    ui: "doc",
+    options: [
+      txt("business", "Company", "Northfield Studio"),
+      txt("address", "Company address", "12 Market Street, Lahore"),
+      txt("client", "Employee name", "Ayesha Khan"),
+      txt("clientAddress", "Employee ID / department", "EMP-014 · Design"),
+      txt("number", "Payslip number", "PS-2026-001"),
+      txt("date", "Month ending", new Date().toISOString().slice(0, 10)),
+      txt("items", "Earnings (name | qty | amount, one per line)", "Basic salary | 1 | 3200\nHouse allowance | 1 | 800\nFuel allowance | 1 | 200"),
+      num("tax", "Deductions %", 10),
+      txt("notes", "Notes", "Net pay credited to bank account ending 4821."),
+      sel("currency", "Currency", "USD", [["USD", "$ USD"], ["PKR", "₨ PKR"], ["EUR", "€ EUR"], ["GBP", "£ GBP"], ["INR", "₹ INR"]]),
+    ],
+  }),
 ];

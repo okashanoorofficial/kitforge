@@ -69,4 +69,24 @@ export const pdfTools: Tool[] = [
   pdf("pdf-flip", "Flip PDF Pages", "Mirror pages horizontally or vertically.",
     "Flip every page of a PDF horizontally or vertically.",
     [sel("dir", "Flip", "h", [["h", "Horizontal"], ["v", "Vertical"]])]),
+
+  pdf("pdf-metadata-editor", "PDF Metadata Editor", "Title, author, subject and keywords.",
+    "View and edit a PDF's document properties — title, author, subject and keywords — locally, then save the updated file.",
+    [txt("title", "Title (blank = keep)", ""), txt("author", "Author (blank = keep)", ""), txt("subject", "Subject (blank = keep)", ""), txt("keywords", "Keywords, comma separated (blank = keep)", "")],
+    { output: "file", keywords: ["pdf metadata", "edit pdf title", "pdf properties"] }),
+
+  pdf("pdf-add-blank-pages", "Add Blank Pages", "Insert empty pages anywhere in a PDF.",
+    "Insert one or more blank pages at the end, or after any page number you choose.",
+    [num("count", "Blank pages to add", 1, { min: 1, max: 100 }), txt("at", "Insert after page (blank = end)", "")],
+    { output: "file", keywords: ["add blank pages", "insert pages pdf"] }),
+
+  pdf("pdf-page-size", "PDF Page Size", "Re-page a document to A4, Letter and more.",
+    "Put every page onto a new standard size — A3, A4, A5, Letter or Legal — fitted proportionally onto the page.",
+    [sel("size", "New page size", "a4", [["a4", "A4"], ["letter", "US Letter"], ["a3", "A3"], ["a5", "A5"], ["legal", "US Legal"]]), sel("fit", "Fit", "fit", [["fit", "Fit proportionally (centre)"], ["actual", "Keep original size (centre)"]])],
+    { output: "file", keywords: ["pdf page size", "change pdf size", "a4 pdf"] }),
+
+  pdf("pdf-sign", "Sign PDF", "A typed signature line on every page.",
+    "Add a typed signature (your name in italic serif) above a line at the foot of every page — for forms that need a name, not ink.",
+    [txt("name", "Name to sign with", "Your Name"), sel("position", "Position", "bottom-right", [["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"]]), num("size", "Font size", 20, { min: 10, max: 48 })],
+    { output: "file", keywords: ["sign pdf", "pdf signature", "e sign"] }),
 ];

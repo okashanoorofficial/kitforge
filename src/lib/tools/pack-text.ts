@@ -1,7 +1,7 @@
 import { sel, num, txt, chk, area, textTool, genTool } from "./helpers";
 import type { Tool } from "./types";
 import {
-  words, sentences, paragraphs, lines, readingTime, convertCase, slugify, dedupeLines,
+  words, sentences, paragraphs, lines, readingTime, convertCase, slugify, dedupeLines, type CaseMode,
   sortLines, reverseLines, removeEmptyLines, trimLines, collapseSpaces, extractUrls,
   extractEmails, extractHashtags, lineNumbers, addPrefixSuffix, wrapText, stripHtml,
   removePunctuation, removeNumbers, removeLinesContaining, keepLinesContaining, shuffle,
@@ -9,6 +9,24 @@ import {
 } from "./str";
 
 const MARKER = "\u0000";
+
+const caseTool = (slug: string, name: string, mode: CaseMode, tagline: string, summary: string, keywords: string[]): Tool =>
+  textTool(slug, name, "text", { tagline, summary, keywords, run: (s) => convertCase(s, mode) });
+
+const countSyllables = (raw: string): number => {
+  const w = raw.toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return 0;
+  if (w.length <= 3) return 1;
+  let count = 0;
+  let prevVowel = false;
+  for (const ch of w) {
+    const v = "aeiouy".includes(ch);
+    if (v && !prevVowel) count++;
+    prevVowel = v;
+  }
+  if (w.endsWith("e") && count > 1 && !(w.endsWith("le") && w.length > 2 && !"aeiouy".includes(w[w.length - 3]))) count--;
+  return Math.max(1, count);
+};
 
 export const textTools: Tool[] = [
   textTool("word-counter", "Word Counter", "text", {
@@ -393,5 +411,333 @@ export const textTools: Tool[] = [
     run: (s, o) => (o.mode === "list"
       ? lines(s).filter((l) => l.trim()).map((l) => `  <li>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</li>`).join("\n")
       : paragraphs(s).map((p) => `  <p>${p.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`).join("\n")),
+  }),
+
+  caseTool("uppercase-text", "Uppercase Converter", "upper", "Turn every letter into a capital.", "Convert text to ALL CAPS instantly, for headings, labels and shouting politely.", ["uppercase", "all caps", "capital letters"]),
+  caseTool("lowercase-text", "Lowercase Converter", "lower", "Turn every letter small.", "Convert text to lowercase instantly.", ["lowercase", "small letters"]),
+  caseTool("title-case-converter", "Title Case Converter", "title", "Capitalise the first letter of every word.", "Convert text to Title Case, the way headlines and book titles are usually written.", ["title case", "capitalize words"]),
+  caseTool("sentence-case-converter", "Sentence Case Converter", "sentence", "Capitalise only sentence starts.", "Convert text to sentence case — first letter of each sentence capitalised, the rest lowered.", ["sentence case", "capitalize sentences"]),
+  caseTool("camel-case-converter", "camelCase Converter", "camel", "For variable names that read like sentences.", "Convert text or a phrase into camelCase for JavaScript variables and JSON keys.", ["camelcase", "camel case", "variable name"]),
+  caseTool("pascal-case-converter", "PascalCase Converter", "pascal", "For class and component names.", "Convert text into PascalCase for class names, components and types.", ["pascalcase", "pascal case"]),
+  caseTool("snake-case-converter", "snake_case Converter", "snake", "For Python variables and database columns.", "Convert text into snake_case with underscores.", ["snake case", "snake_case", "underscore case"]),
+  caseTool("kebab-case-converter", "kebab-case Converter", "kebab", "For URLs, files and CSS classes.", "Convert text into kebab-case with hyphens, the usual shape for URLs and file names.", ["kebab case", "kebab-case", "hyphen case"]),
+
+  textTool("readability-score", "Readability Score", "text", {
+    tagline: "Flesch reading ease and grade level for any text.",
+    summary: "Score how easy a text is to read with the Flesch Reading Ease and Flesch–Kincaid grade level formulas.",
+    keywords: ["readability", "flesch score", "grade level"],
+    run: (s) => {
+      const ws = words(s);
+      const ss = Math.max(1, sentences(s).length);
+      const sy = ws.reduce((n, w) => n + countSyllables(w), 0);
+      if (!ws.length) return "Paste some text to score it.";
+      const ease = 206.835 - 1.015 * (ws.length / ss) - 84.6 * (sy / ws.length);
+      const grade = 0.39 * (ws.length / ss) + 11.8 * (sy / ws.length) - 15.59;
+      const band = ease >= 90 ? "Very easy — grade 5 level" : ease >= 80 ? "Easy — grade 6" : ease >= 70 ? "Fairly easy — grade 7" : ease >= 60 ? "Standard — grade 8–9" : ease >= 50 ? "Fairly difficult — grade 10–12" : ease >= 30 ? "Difficult — college level" : "Very difficult — academic level";
+      return [
+        `Flesch reading ease   ${ease.toFixed(1)} / 100`,
+        `Grade level           ${Math.max(0, grade).toFixed(1)}`,
+        `Reading level         ${band}`,
+        "",
+        `Words                 ${ws.length}`,
+        `Sentences             ${ss}`,
+        `Syllables             ${sy}`,
+        `Avg. words/sentence   ${(ws.length / ss).toFixed(1)}`,
+        `Avg. syllables/word   ${(sy / ws.length).toFixed(2)}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("syllable-counter", "Syllable Counter", "text", {
+    tagline: "Count syllables in words or a whole passage.",
+    summary: "Count syllables using English vowel patterns, with totals and averages for longer text.",
+    keywords: ["syllable counter", "count syllables"],
+    run: (s) => {
+      const ws = words(s);
+      if (!ws.length) return "Paste some text first.";
+      const total = ws.reduce((n, w) => n + countSyllables(w), 0);
+      const multi = ws.filter((w) => countSyllables(w) >= 3).length;
+      return `Words               ${ws.length}\nSyllables           ${total}\nAvg. per word       ${(total / ws.length).toFixed(2)}\n3+ syllable words   ${multi}`;
+    },
+  }),
+
+  textTool("character-frequency", "Character Frequency", "text", {
+    tagline: "Which characters does your text use most?",
+    summary: "Count every character in your text and rank them by frequency with percentages.",
+    keywords: ["character frequency", "letter frequency", "character count"],
+    options: [chk("spaces", "Include spaces and newlines", false)],
+    run: (s, o) => {
+      const counts = new Map<string, number>();
+      for (const ch of [...s]) {
+        if (!o.spaces && /\s/.test(ch)) continue;
+        counts.set(ch, (counts.get(ch) ?? 0) + 1);
+      }
+      const total = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
+      const show = (ch: string) => (ch === "\n" ? "\\n" : ch === "\t" ? "\\t" : ch === " " ? "space" : ch);
+      return [...counts.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([ch, n]) => `${String(show(ch)).padEnd(8)} ${String(n).padStart(6)}  ${((n / total) * 100).toFixed(1)}%`)
+        .join("\n");
+    },
+  }),
+
+  textTool("vowel-counter", "Vowel Counter", "text", {
+    tagline: "Count a, e, i, o, u and the consonants between them.",
+    summary: "Count vowels individually and in total, plus consonants, digits and punctuation.",
+    keywords: ["vowel counter", "count vowels"],
+    run: (s) => {
+      const counts: Record<string, number> = { a: 0, e: 0, i: 0, o: 0, u: 0 };
+      let consonants = 0;
+      let digits = 0;
+      for (const ch of s.toLowerCase()) {
+        if (ch in counts) counts[ch]++;
+        else if (/[a-z]/.test(ch)) consonants++;
+        else if (/[0-9]/.test(ch)) digits++;
+      }
+      const vowels = Object.values(counts).reduce((a, b) => a + b, 0);
+      return [
+        `a  ${counts.a}`, `e  ${counts.e}`, `i  ${counts.i}`, `o  ${counts.o}`, `u  ${counts.u}`,
+        `Vowels total     ${vowels}`,
+        `Consonants       ${consonants}`,
+        `Digits           ${digits}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("extract-numbers", "Extract Numbers", "text", {
+    tagline: "Pull every number out of a block of text.",
+    summary: "Extract integers and decimals from text, one per line, with an optional de-duplication.",
+    keywords: ["extract numbers", "numbers from text"],
+    options: [chk("dedupe", "Remove duplicates", false)],
+    run: (s, o) => {
+      const found = s.match(/-?\d+(?:\.\d+)?/g) ?? [];
+      return (o.dedupe ? Array.from(new Set(found)) : found).join("\n");
+    },
+  }),
+
+  textTool("extract-mentions", "Extract Mentions", "text", {
+    tagline: "Collect @handles from a post or thread.",
+    summary: "Extract @mentions from a caption or thread and list each handle once.",
+    keywords: ["extract mentions", "find handles", "@mentions"],
+    run: (s) => {
+      const found = s.match(/(?<![\w@])@[\p{L}\p{N}_]{1,30}/gu) ?? [];
+      return Array.from(new Set(found)).join("\n");
+    },
+  }),
+
+  textTool("remove-stopwords", "Remove Stop Words", "text", {
+    tagline: "Strip common filler words from English text.",
+    summary: "Remove common English stop words (the, and, is, of…) and return clean flowing text.",
+    keywords: ["stopwords", "remove filler words"],
+    run: (s) => {
+      const stop = new Set("a an the and or but if while of at by for with about against between into through during before after above below to from up down in out on off over under again further then once here there when where why how all any both each few more most other some such no nor not only own same so than too very can will just should now i you he she it we they me him her us them my your his its our their this that these those am is are was were be been being have has had having do does did doing would could shall may might must as also".split(" "));
+      return words(s)
+        .filter((w) => !stop.has(w.toLowerCase().replace(/[.'’]/g, "")))
+        .join(" ");
+    },
+  }),
+
+  textTool("delimiter-splitter", "Split by Delimiter", "text", {
+    tagline: "Turn a comma- or pipe-joined string into lines.",
+    summary: "Split a long string into one item per line using any delimiter you choose.",
+    keywords: ["split by comma", "delimiter splitter", "string to lines"],
+    options: [txt("delim", "Delimiter", ",")],
+    placeholder: "apple, banana , cherry…",
+    run: (s, o) => s.split(String(o.delim || ",")).map((x) => x.trim()).filter((x) => x.length > 0).join("\n"),
+  }),
+
+  textTool("join-lines", "Join Lines", "text", {
+    tagline: "Join a list back into one line or sentence.",
+    summary: "Join lines with a space, comma, semicolon or your own separator.",
+    keywords: ["join lines", "combine lines", "list to sentence"],
+    options: [sel("sep", "Join with", "space", [["space", "Space"], ["comma", ", "], ["semicolon", "; "], ["pipe", " | "], ["none", "Nothing"], ["custom", "Custom"]]), txt("custom", "Custom separator", " + ")],
+    run: (s, o) => {
+      const sep = o.sep === "space" ? " " : o.sep === "comma" ? ", " : o.sep === "semicolon" ? "; " : o.sep === "pipe" ? " | " : o.sep === "none" ? "" : String(o.custom ?? " ");
+      return lines(s).map((l) => l.trim()).filter(Boolean).join(sep);
+    },
+  }),
+
+  textTool("lines-to-csv", "Lines to CSV", "text", {
+    tagline: "One line of text becomes one CSV cell.",
+    summary: "Turn a list of lines into a single-column CSV with proper quoting, ready for spreadsheets.",
+    keywords: ["lines to csv", "list to csv"],
+    options: [txt("header", "Header (optional)", "")],
+    run: (s, o) => {
+      const q = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+      const rows = lines(s);
+      const head = String(o.header ?? "").trim() ? q(String(o.header)) + "\n" : "";
+      return head + rows.map(q).join("\n");
+    },
+  }),
+
+  textTool("list-formatter", "List Formatter", "text", {
+    tagline: "Bullets, numbers or checkboxes for any list.",
+    summary: "Format lines as a bulleted, numbered, dashed or checkbox list with optional indentation.",
+    keywords: ["list formatter", "bullet list", "numbered list"],
+    options: [
+      sel("style", "Style", "bullet", [["bullet", "• Bullet"], ["number", "1. Numbered"], ["dash", "- Dash"], ["check", "- [ ] Checkbox"]]),
+      num("indent", "Indent spaces", 0, { min: 0, max: 8 }),
+    ],
+    run: (s, o) => {
+      const pad = " ".repeat(Number(o.indent ?? 0));
+      return lines(s)
+        .filter((l) => l.trim())
+        .map((l, i) => {
+          const mark = o.style === "number" ? `${i + 1}. ` : o.style === "dash" ? "- " : o.style === "check" ? "- [ ] " : "• ";
+          return pad + mark + l.trim();
+        })
+        .join("\n");
+    },
+  }),
+
+  textTool("indent-text", "Indent Text", "text", {
+    tagline: "Add a level of indentation to every line.",
+    summary: "Indent every line by a chosen number of spaces or one tab — handy for code blocks and quotes.",
+    keywords: ["indent text", "block quote", "add indentation"],
+    options: [
+      sel("unit", "Indent with", "spaces", [["spaces", "Spaces"], ["tab", "Tab"]]),
+      num("size", "Spaces", 4, { min: 1, max: 12 }),
+      chk("skipEmpty", "Skip empty lines", true),
+    ],
+    run: (s, o) => {
+      const pad = o.unit === "tab" ? "\t" : " ".repeat(Number(o.size ?? 4));
+      return lines(s).map((l) => (o.skipEmpty && !l.trim() ? l : pad + l)).join("\n");
+    },
+  }),
+
+  textTool("unindent-text", "Remove Indentation", "text", {
+    tagline: "Strip the shared indent from every line.",
+    summary: "Remove the common leading indentation from all lines, like unindenting pasted code.",
+    keywords: ["unindent", "remove indent", "dedent"],
+    run: (s) => {
+      const ls = lines(s);
+      const indents = ls.filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)?.[0] ?? "");
+      if (!indents.length) return s;
+      let common = indents[0];
+      for (const ind of indents.slice(1)) {
+        let i = 0;
+        while (i < common.length && i < ind.length && common[i] === ind[i]) i++;
+        common = common.slice(0, i);
+      }
+      return ls.map((l) => (l.startsWith(common) ? l.slice(common.length) : l)).join("\n");
+    },
+  }),
+
+  textTool("text-diff", "Text Diff", "text", {
+    tagline: "See exactly what changed between two texts.",
+    summary: "Compare two texts line by line. Separate them with a line containing only --- and get a marked diff.",
+    keywords: ["diff", "compare text", "text diff", "changes"],
+    placeholder: "Old text…\n---\nNew text…",
+    run: (s) => {
+      const marker = s.split(/^---$/m);
+      if (marker.length < 2) return "Put the old text first, then a line with just ---, then the new text.";
+      const oldL = lines(marker[0]);
+      const newL = lines(marker.slice(1).join("---"));
+      const out: string[] = [];
+      if (oldL.length * newL.length > 4_000_000) {
+        const oldSet = new Map<string, number>();
+        oldL.forEach((l) => oldSet.set(l, (oldSet.get(l) ?? 0) + 1));
+        const newSet = new Map<string, number>();
+        newL.forEach((l) => newSet.set(l, (newSet.get(l) ?? 0) + 1));
+        for (const [l, n] of oldSet) {
+          const extra = n - (newSet.get(l) ?? 0);
+          if (extra > 0) out.push(`- ${l}`);
+        }
+        for (const [l, n] of newSet) {
+          const extra = n - (oldSet.get(l) ?? 0);
+          if (extra > 0) out.push(`+ ${l}`);
+        }
+        return out.length ? "(large input — set-based summary)\n" + out.join("\n") : "No differences.";
+      }
+      const n = oldL.length;
+      const m = newL.length;
+      const dp = new Uint32Array((n + 1) * (m + 1));
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i * (m + 1) + j] = oldL[i] === newL[j]
+            ? dp[(i + 1) * (m + 1) + j + 1] + 1
+            : Math.max(dp[(i + 1) * (m + 1) + j], dp[i * (m + 1) + j + 1]);
+        }
+      }
+      let i = 0;
+      let j = 0;
+      let added = 0;
+      let removed = 0;
+      while (i < n && j < m) {
+        if (oldL[i] === newL[j]) { out.push(`  ${oldL[i]}`); i++; j++; }
+        else if (dp[(i + 1) * (m + 1) + j] >= dp[i * (m + 1) + j + 1]) { out.push(`- ${oldL[i]}`); removed++; i++; }
+        else { out.push(`+ ${newL[j]}`); added++; j++; }
+      }
+      while (i < n) { out.push(`- ${oldL[i]}`); removed++; i++; }
+      while (j < m) { out.push(`+ ${newL[j]}`); added++; j++; }
+      return `${added} added, ${removed} removed\n\n` + out.join("\n");
+    },
+  }),
+
+  textTool("word-length-counter", "Word Length Counter", "text", {
+    tagline: "Histogram of word lengths in a text.",
+    summary: "Count how many words have each length, from 1 letter to the longest word.",
+    keywords: ["word length", "word histogram"],
+    run: (s) => {
+      const ws = words(s);
+      if (!ws.length) return "Paste some text first.";
+      const hist = new Map<number, number>();
+      for (const w of ws) hist.set(w.length, (hist.get(w.length) ?? 0) + 1);
+      const max = Math.max(...hist.keys());
+      const rows = Array.from({ length: max }, (_, i) => i + 1)
+        .map((len) => `${String(len).padStart(2)} letters  ${String(hist.get(len) ?? 0).padStart(5)}  ${"█".repeat(Math.min(40, hist.get(len) ?? 0))}`)
+        .join("\n");
+      return `${rows}\n\nAverage length  ${(ws.reduce((a, w) => a + w.length, 0) / ws.length).toFixed(2)}`;
+    },
+  }),
+
+  textTool("remove-diacritics", "Remove Diacritics", "text", {
+    tagline: "Turn café into cafe, naïve into naive.",
+    summary: "Strip accents and diacritic marks from text, converting letters like é, ü and ñ to their base forms.",
+    keywords: ["remove accents", "strip diacritics", "unaccent"],
+    run: (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+  }),
+
+  textTool("shuffle-words", "Shuffle Words", "text", {
+    tagline: "Randomise the order of words.",
+    summary: "Shuffle every word in a text into a random order.",
+    keywords: ["shuffle words", "random word order"],
+    run: (s) => {
+      const ws = words(s);
+      for (let i = ws.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ws[i], ws[j]] = [ws[j], ws[i]];
+      }
+      return ws.join(" ");
+    },
+  }),
+
+  textTool("sort-sentences", "Sort Sentences", "text", {
+    tagline: "Alphabetise the sentences of a paragraph.",
+    summary: "Split text into sentences, sort them alphabetically and join them back together.",
+    keywords: ["sort sentences", "alphabetize sentences"],
+    run: (s) => sentences(s).map((x) => x.trim()).filter(Boolean).sort((a, b) => a.localeCompare(b)).join(" "),
+  }),
+
+  genTool("random-word-generator", "Random Word Generator", "text", {
+    tagline: "Random English words for writing prompts and tests.",
+    summary: "Generate random common English words, with optional capitalisation and a minimum length.",
+    keywords: ["random word", "word generator", "writing prompt"],
+    options: [
+      num("count", "How many", 10, { min: 1, max: 200 }),
+      num("minLength", "Minimum letters", 3, { min: 1, max: 12 }),
+      chk("caps", "Capitalise first letter", false),
+      sel("sep", "Separator", "space", [["space", "Space"], ["newline", "New lines"], ["comma", "Commas"]]),
+    ],
+    generate: (o) => {
+      const bank = "amber anchor apple arrow atlas autumn baker bamboo beacon birch bishop bison blanket bloom boulder breeze bridge bronze brook cabin cactus candle canyon carbon cedar chalk cherry cinder clover cobalt comet copper coral cotton crane creek crystal dawn delta desert drift eagle earth ember emerald falcon feather fern field finch flint forest frost garnet glacier granite grove harbor hazel heron hollow indigo iron island ivory jade jasper jungle kettle lagoon lantern lark lava lemon lilac linen lunar maple marble meadow mesa mint mist moss nectar nickel north nova oak oasis ocean onyx opal orchard otter pearl pebble pepper pine planet plum prairie prism quartz quill rain raven reed ridge river robin rover ruby sage sand sapphire scarlet shadow shell silver sky slate snow solar sparrow spruce star steel stone storm summit sunset swift thistle thunder tide timber topaz trail tulip tundra umber valley vapor velvet violet walnut wave willow wind winter wolf zephyr zinc window garden market silver copper window fabric meadow harbor lantern".split(" ");
+      const pool = bank.filter((w) => w.length >= Number(o.minLength ?? 3));
+      const picked = Array.from({ length: o.count }, () => {
+        const w = pool[Math.floor(Math.random() * pool.length)] ?? "word";
+        return o.caps ? w[0].toUpperCase() + w.slice(1) : w;
+      });
+      const sep = o.sep === "newline" ? "\n" : o.sep === "comma" ? ", " : " ";
+      return picked.join(sep);
+    },
   }),
 ];

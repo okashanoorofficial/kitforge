@@ -983,7 +983,7 @@ function encodeWav(buffer: AudioBuffer, startSec: number, endSec: number): Blob 
 async function processMedia(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
   const file = files[0];
 
-  if (tool === "audio-info") {
+  if (tool === "audio-info" || tool === "audio-inspector") {
     let info: { label: string; value: string }[];
     try {
       const buffer = await decodeAudio(file);
@@ -1018,7 +1018,7 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     return { files: [], info };
   }
 
-  if (tool === "video-info") {
+  if (tool === "video-info" || tool === "video-inspector") {
     const el = (await loadMediaElement(file, "video")) as HTMLVideoElement;
     const W = el.videoWidth || 0;
     const H = el.videoHeight || 0;
@@ -1076,7 +1076,7 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
-  if (tool === "audio-trim") {
+  if (tool === "audio-trim" || tool === "audio-trimmer") {
     const buffer = await decodeAudio(file);
     const start = Number(o.start ?? 0);
     let end = Number(o.end ?? 0);
@@ -1112,7 +1112,7 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     };
   }
 
-  if (tool === "audio-reverse") {
+  if (tool === "audio-reverse" || tool === "reverse-audio") {
     const buffer = await decodeAudio(file);
     const len = buffer.length;
     const chans: Float32Array[] = [];
@@ -1231,7 +1231,7 @@ export async function runProcessor(tool: string, files: File[], opts: Record<str
   if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
   if (tool === "zip-extract") return processZip(tool, files, opts);
   if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
-  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "audio-volume" || tool === "normalize-audio" || tool === "audio-normalize" || tool === "stereo-to-mono" || tool === "audio-mono") return processMedia(tool, files, opts);
+  if (tool === "audio-info" || tool === "audio-inspector" || tool === "video-info" || tool === "video-inspector" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-trimmer" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "reverse-audio" || tool === "audio-volume" || tool === "normalize-audio" || tool === "audio-normalize" || tool === "stereo-to-mono" || tool === "audio-mono") return processMedia(tool, files, opts);
   return processImage(tool, files, opts);
 }
 

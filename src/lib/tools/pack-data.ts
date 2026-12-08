@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 import yaml from "js-yaml";
-import { chk, genTool, num, sel, textTool, txt } from "./helpers";
+import { area, chk, genTool, num, sel, textTool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 const parse = (s: string) => Papa.parse<Record<string, any>>(s.trim(), { header: true, skipEmptyLines: true, dynamicTyping: true });
@@ -581,6 +581,113 @@ export const dataTools: Tool[] = [
         lines.push(`${i},${f},${l},${f.toLowerCase()}.${l.toLowerCase()}@example.com,${20 + (i % 30)},${(Math.random() * 100).toFixed(1)}`);
       }
       return lines.join("\n");
+    },
+  }),
+
+
+  textTool("json-sort-keys", "JSON Sort Keys", "data", {
+    tagline: "Sort JSON object keys alphabetically.",
+    summary: "Recursively sort keys in a JSON object for stable diffs and clean output.",
+    keywords: ["json sort keys", "sort json", "json keys"],
+    worksWith: ["json", "code"],
+    run: (s) => {
+      try {
+        const sort = (v: any): any => {
+          if (Array.isArray(v)) return v.map(sort);
+          if (v && typeof v === "object") return Object.keys(v).sort().reduce((acc: any, k) => { acc[k] = sort(v[k]); return acc; }, {});
+          return v;
+        };
+        return JSON.stringify(sort(JSON.parse(String(s ?? ""))), null, 2);
+      } catch (e) { return "Invalid JSON: " + (e as Error).message; }
+    },
+  }),
+
+  textTool("json-path", "JSON Path Extractor", "data", {
+    tagline: "Pull a value out of JSON by path.",
+    summary: "Extract a value from JSON using a simple dot path like data.users[0].name.",
+    keywords: ["json path", "jsonpath", "json extract", "json query"],
+    worksWith: ["json", "code"],
+    options: [txt("path", "Path (dot notation)", "data.users[0].name")],
+    run: (s, o) => {
+      try {
+        const obj = JSON.parse(String(s ?? ""));
+        const path = String(o.path ?? "").trim().replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean);
+        let cur: any = obj;
+        for (const k of path) cur = cur?.[k];
+        if (cur === undefined) return "Path not found.";
+        return typeof cur === "string" ? cur : JSON.stringify(cur, null, 2);
+      } catch (e) { return "Invalid JSON: " + (e as Error).message; }
+    },
+  }),
+
+  textTool("json-schema", "JSON Schema Generator", "data", {
+    tagline: "Infer a schema from JSON.",
+    summary: "Generate a simple JSON Schema from a sample JSON value.",
+    keywords: ["json schema", "schema generator", "json"],
+    worksWith: ["json", "code"],
+    run: (s) => {
+      try {
+        const v = JSON.parse(String(s ?? ""));
+        const infer = (x: any): any => {
+          if (x === null) return { type: "null" };
+          if (Array.isArray(x)) return { type: "array", items: x.length ? infer(x[0]) : {} };
+          if (typeof x === "object") {
+            const props: any = {}; const req: string[] = [];
+            for (const [k, val] of Object.entries(x)) { props[k] = infer(val); req.push(k); }
+            return { type: "object", properties: props, required: req };
+          }
+          return { type: typeof x };
+        };
+        return JSON.stringify(infer(v), null, 2);
+      } catch (e) { return "Invalid JSON: " + (e as Error).message; }
+    },
+  }),
+
+  textTool("json-viewer", "JSON Viewer", "data", {
+    tagline: "Pretty-print and inspect JSON.",
+    summary: "Format JSON with indentation for easy reading.",
+    keywords: ["json viewer", "json pretty", "json format"],
+    worksWith: ["json", "code"],
+    run: (s) => {
+      try { return JSON.stringify(JSON.parse(String(s ?? "")), null, 2); }
+      catch (e) { return "Invalid JSON: " + (e as Error).message; }
+    },
+  }),
+
+  genTool("yaml-json", "YAML to JSON", "data", {
+    tagline: "Convert YAML into JSON.",
+    summary: "Parse YAML and output formatted JSON.",
+    keywords: ["yaml to json", "yaml json", "convert yaml"],
+    worksWith: ["code", "text"],
+    options: [area("yaml", "YAML", "name: Kitforge\ntools: 516\n")],
+    generate: (o) => {
+      try {
+        // simple YAML subset parser: key: value lines
+        const lines = String(o.yaml ?? "").split("\n");
+        const obj: any = {};
+        for (const line of lines) {
+          const m = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+          if (!m) continue;
+          const k = m[1]; let v: any = m[2].trim();
+          if (v === "true") v = true; else if (v === "false") v = false; else if (v !== "" && !Number.isNaN(Number(v))) v = Number(v);
+          obj[k] = v;
+        }
+        return JSON.stringify(obj, null, 2);
+      } catch (e) { return "Could not parse YAML: " + (e as Error).message; }
+    },
+  }),
+
+  genTool("mock-json", "Mock JSON Generator", "data", {
+    tagline: "Fake JSON data for testing.",
+    summary: "Generate sample JSON arrays of users for demos and tests.",
+    keywords: ["mock json", "fake json", "sample json", "test data"],
+    worksWith: ["json", "none"],
+    options: [num("count", "Items", 5, { min: 1, max: 100 })],
+    generate: (o) => {
+      const n = Math.max(1, Math.min(100, Number(o.count) || 5));
+      const first = ["Ali","Sara","Omar","Lina","Hassan","Mina","Zara","Yusuf","Noor","Leo"];
+      const arr = Array.from({ length: n }, (_, i) => ({ id: i + 1, name: `${first[i % first.length]} ${i + 1}`, email: `user${i + 1}@example.com`, active: i % 3 !== 0 }));
+      return JSON.stringify(arr, null, 2);
     },
   }),
 ];

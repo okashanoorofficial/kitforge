@@ -134,4 +134,65 @@ export const mediaTools: Tool[] = [
     [],
     { output: "file", keywords: ["stereo to mono", "audio mono", "mono mix"] },
   ),
+
+
+  media(
+    "normalize-audio",
+    "Normalize Audio",
+    "Peak-normalise audio to a target level.",
+    "Loudness-normalise an audio file so its peak hits a target level, and save it as WAV.",
+    ["audio"],
+    [],
+    { output: "file", keywords: ["normalize audio", "audio normalize", "loudness"] },
+  ),
+
+  media(
+    "stereo-to-mono",
+    "Stereo to Mono (Alias)",
+    "Collapse stereo into one channel.",
+    "Mix a stereo file down to a single mono channel and save it as WAV.",
+    ["audio"],
+    [],
+    { output: "file", keywords: ["stereo to mono", "mono", "audio channels"] },
+  ),
+
+  media(
+    "reverse-audio",
+    "Reverse Audio",
+    "Play an audio file backwards.",
+    "Reverse an audio file and export it as a WAV.",
+    ["audio"],
+    [],
+    { output: "file", keywords: ["reverse audio", "audio reverse", "backwards"] },
+  ),
+
+  media(
+    "audio-trimmer",
+    "Audio Trimmer",
+    "Cut audio to a start and end time.",
+    "Trim an audio file by start and end time and export as WAV.",
+    ["audio"],
+    [num("start", "Start (seconds)", 0, { min: 0 }), num("end", "End (seconds, 0 = to end)", 0, { min: 0 })],
+    { output: "file", keywords: ["audio trim", "trim audio", "cut audio"] },
+  ),
+
+  media(
+    "audio-inspector",
+    "Audio Inspector",
+    "See audio format, duration and size.",
+    "Inspect an audio file and report its duration, channels, sample rate and size.",
+    ["audio"],
+    [],
+    { output: "text", keywords: ["audio info", "audio inspector", "audio metadata"] },
+  ),
+
+  media(
+    "video-inspector",
+    "Video Inspector",
+    "See video dimensions, duration and size.",
+    "Inspect a video file and report its duration, dimensions and size.",
+    ["video"],
+    [],
+    { output: "text", keywords: ["video info", "video inspector", "video metadata"] },
+  ),
 ];

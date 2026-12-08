@@ -1,4 +1,4 @@
-import { num, sel, textTool, txt, tool } from "./helpers";
+import { genTool, num, sel, textTool, tool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
@@ -228,5 +228,63 @@ export const businessTools: Tool[] = [
       txt("notes", "Notes", "Net pay credited to bank account ending 4821."),
       sel("currency", "Currency", "USD", [["USD", "$ USD"], ["PKR", "₨ PKR"], ["EUR", "€ EUR"], ["GBP", "£ GBP"], ["INR", "₹ INR"]]),
     ],
+  }),
+
+
+  genTool("break-even-calculator", "Break-Even Calculator", "business", {
+    tagline: "How many units to cover costs?",
+    summary: "Calculate the break-even point from fixed costs, price and variable cost per unit.",
+    keywords: ["break even", "break-even", "business calculator", "units"],
+    worksWith: ["text"],
+    options: [num("fixed", "Fixed costs", 10000, { min: 0 }), num("price", "Price per unit", 50, { min: 0 }), num("variable", "Variable cost per unit", 20, { min: 0 })],
+    generate: (o) => {
+      const fixed = Number(o.fixed) || 0;
+      const price = Number(o.price) || 0;
+      const variable = Number(o.variable) || 0;
+      const margin = price - variable;
+      if (margin <= 0) return "Price must be greater than variable cost.";
+      const units = Math.ceil(fixed / margin);
+      const revenue = units * price;
+      return [`Break-even units   ${units}`, `Break-even revenue ${revenue.toFixed(2)}`, `Contribution/unit  ${margin.toFixed(2)}`].join("\n");
+    },
+  }),
+
+  genTool("cpc-calculator", "CPC Calculator", "business", {
+    tagline: "Cost per click.",
+    summary: "Calculate cost per click from total cost and clicks.",
+    keywords: ["cpc", "cost per click", "ads", "marketing"],
+    worksWith: ["text"],
+    options: [num("cost", "Total cost", 500, { min: 0 }), num("clicks", "Clicks", 1000, { min: 0 })],
+    generate: (o) => {
+      const cost = Number(o.cost) || 0;
+      const clicks = Number(o.clicks) || 0;
+      return `CPC: ${clicks ? (cost / clicks).toFixed(4) : "n/a"}`;
+    },
+  }),
+
+  genTool("cpm-calculator", "CPM Calculator", "business", {
+    tagline: "Cost per thousand impressions.",
+    summary: "Calculate CPM from cost and impressions.",
+    keywords: ["cpm", "cost per mille", "ads", "marketing"],
+    worksWith: ["text"],
+    options: [num("cost", "Total cost", 500, { min: 0 }), num("impressions", "Impressions", 100000, { min: 0 })],
+    generate: (o) => {
+      const cost = Number(o.cost) || 0;
+      const imp = Number(o.impressions) || 0;
+      return `CPM: ${imp ? ((cost / imp) * 1000).toFixed(4) : "n/a"}`;
+    },
+  }),
+
+  genTool("ctr-calculator", "CTR Calculator", "business", {
+    tagline: "Click-through rate.",
+    summary: "Calculate CTR from clicks and impressions.",
+    keywords: ["ctr", "click through rate", "ads", "marketing"],
+    worksWith: ["text"],
+    options: [num("clicks", "Clicks", 250, { min: 0 }), num("impressions", "Impressions", 10000, { min: 0 })],
+    generate: (o) => {
+      const clicks = Number(o.clicks) || 0;
+      const imp = Number(o.impressions) || 0;
+      return `CTR: ${imp ? ((clicks / imp) * 100).toFixed(4) : "n/a"}%`;
+    },
   }),
 ];

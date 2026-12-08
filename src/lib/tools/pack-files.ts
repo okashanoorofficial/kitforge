@@ -1,4 +1,4 @@
-import { chk, num, sel, tool } from "./helpers";
+import { area, chk, num, sel, textTool, tool } from "./helpers";
 import type { Tool } from "./types";
 
 export const fileTools: Tool[] = [
@@ -132,5 +132,36 @@ export const fileTools: Tool[] = [
     ui: "file",
     output: "text",
     options: [num("limit", "Bytes to show", 4096, { min: 16, max: 1048576 })],
+  }),
+
+
+  textTool("file-compare", "File Compare", "files", {
+    tagline: "Compare two text files line by line.",
+    summary: "Paste two texts and see a simple line-by-line diff.",
+    keywords: ["file compare", "compare files", "diff", "text compare"],
+    worksWith: ["text", "file"],
+    options: [area("a", "File A", "line 1\nline 2"), area("b", "File B", "line 1\nline 3")],
+    run: (_s, o) => {
+      const a = String(o.a ?? "").split("\n");
+      const b = String(o.b ?? "").split("\n");
+      const max = Math.max(a.length, b.length);
+      const out: string[] = [];
+      for (let i = 0; i < max; i++) {
+        if (a[i] === b[i]) out.push(`  ${a[i] ?? ""}`);
+        else { if (i < a.length) out.push(`- ${a[i]}`); if (i < b.length) out.push(`+ ${b[i]}`); }
+      }
+      return out.join("\n");
+    },
+  }),
+
+  tool("folder-inspector", "Folder Inspector", "files", {
+    tagline: "Inspect files you drop in.",
+    summary: "Drop files and see names, sizes and types at a glance.",
+    keywords: ["folder inspector", "file list", "inspect files"],
+    worksWith: ["file"],
+    kind: "custom",
+    ui: "file",
+    output: "text",
+    multi: true,
   }),
 ];

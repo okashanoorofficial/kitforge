@@ -1,0 +1,285 @@
+// Small pure helpers shared by the text-ish tool packs.
+
+export const words = (s: string) => s.trim().match(/[\p{L}\p{N}'’_-]+/gu) ?? [];
+export const sentences = (s: string) => s.trim().match(/[^.!?…]+[.!?…]+|[^.!?…]+$/gu) ?? [];
+export const paragraphs = (s: string) => s.split(/\n{2,}/).filter((p) => p.trim());
+export const lines = (s: string) => s.split(/\r?\n/);
+
+export function readingTime(s: string, wpm = 220) {
+  const w = words(s).length;
+  return { words: w, minutes: Math.max(1, Math.round(w / wpm)), seconds: Math.round((w / wpm) * 60) };
+}
+
+export type CaseMode =
+  | "upper"
+  | "lower"
+  | "title"
+  | "sentence"
+  | "camel"
+  | "pascal"
+  | "snake"
+  | "kebab"
+  | "constant"
+  | "dot"
+  | "alternating"
+  | "inverse";
+
+const splitWords = (s: string) =>
+  s
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_\-./]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+export function convertCase(s: string, mode: CaseMode): string {
+  const w = splitWords(s);
+  switch (mode) {
+    case "upper":
+      return s.toUpperCase();
+    case "lower":
+      return s.toLowerCase();
+    case "title":
+      return s.replace(/\p{L}[\p{L}'’]*/gu, (x) => x[0].toUpperCase() + x.slice(1).toLowerCase());
+    case "sentence":
+      return s
+        .toLowerCase()
+        .replace(/(^\s*\p{L}|[.!?]\s+\p{L})/gu, (x) => x.toUpperCase());
+    case "camel":
+      return w.map((x, i) => (i ? cap(x) : x.toLowerCase())).join("");
+    case "pascal":
+      return w.map(cap).join("");
+    case "snake":
+      return w.map((x) => x.toLowerCase()).join("_");
+    case "kebab":
+      return w.map((x) => x.toLowerCase()).join("-");
+    case "constant":
+      return w.map((x) => x.toUpperCase()).join("_");
+    case "dot":
+      return w.map((x) => x.toLowerCase()).join(".");
+    case "alternating":
+      return [...s].map((c, i) => (i % 2 ? c.toLowerCase() : c.toUpperCase())).join("");
+    case "inverse":
+      return [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join("");
+  }
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+
+export function slugify(s: string, sep = "-") {
+  return s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, sep)
+    .replace(new RegExp(`^${sep}+|${sep}+$`, "g"), "");
+}
+
+export const dedupeLines = (s: string, keepLast = false, ignoreCase = false) => {
+  const seen = new Set<string>();
+  const arr = lines(s);
+  if (keepLast) {
+    const out: string[] = [];
+    for (let i = arr.length - 1; i >= 0; i--) {
+      const k = ignoreCase ? arr[i].toLowerCase() : arr[i];
+      if (!seen.has(k)) { seen.add(k); out.unshift(arr[i]); }
+    }
+    return out.join("\n");
+  }
+  return arr
+    .filter((l) => {
+      const k = ignoreCase ? l.toLowerCase() : l;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .join("\n");
+};
+
+export function sortLines(s: string, mode: "az" | "za" | "length" | "natural" | "random" = "az") {
+  const arr = lines(s);
+  if (mode === "az") return arr.sort((a, b) => a.localeCompare(b)).join("\n");
+  if (mode === "za") return arr.sort((a, b) => b.localeCompare(a)).join("\n");
+  if (mode === "length") return arr.sort((a, b) => a.length - b.length || a.localeCompare(b)).join("\n");
+  if (mode === "random") return shuffle(arr).join("\n");
+  return arr.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join("\n");
+}
+
+export const reverseLines = (s: string) => lines(s).reverse().join("\n");
+export const removeEmptyLines = (s: string, trim = false) =>
+  lines(s)
+    .map((l) => (trim ? l.trim() : l))
+    .filter((l) => l.trim() !== "")
+    .join("\n");
+export const trimLines = (s: string) => lines(s).map((l) => l.trim()).join("\n");
+export const collapseSpaces = (s: string) => s.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
+
+export const extractUrls = (s: string) =>
+  (s.match(/\bhttps?:\/\/[^\s<>"')\]]+/gi) ?? []).join("\n");
+export const extractEmails = (s: string) =>
+  Array.from(new Set(s.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) ?? [])).join("\n");
+export const extractHashtags = (s: string) =>
+  Array.from(new Set(s.match(/#[\p{L}\p{N}_]+/gu) ?? [])).join("\n");
+
+export const lineNumbers = (s: string, start = 1, pad = 0, sep = ". ") => {
+  const arr = lines(s);
+  const w = pad || String(arr.length + start - 1).length;
+  return arr.map((l, i) => `${String(i + start).padStart(w, "0")}${sep}${l}`).join("\n");
+};
+
+export const addPrefixSuffix = (s: string, prefix = "", suffix = "", skipEmpty = true) =>
+  lines(s).map((l) => (skipEmpty && !l ? l : prefix + l + suffix)).join("\n");
+
+export function wrapText(s: string, width = 80, mode: "wrap" | "unwrap" = "wrap") {
+  if (mode === "unwrap") return s.replace(/\s*\n\s*/g, " ").trim();
+  return paragraphs(s)
+    .map((p) => {
+      const w = p.split(/\s+/);
+      const out: string[] = [];
+      let line = "";
+      for (const word of w) {
+        if ((line + " " + word).trim().length > width && line) { out.push(line); line = word; }
+        else line = (line + " " + word).trim();
+      }
+      if (line) out.push(line);
+      return out.join("\n");
+    })
+    .join("\n\n");
+}
+
+export const stripHtml = (s: string) =>
+  s.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/[ \t]{2,}/g, " ");
+export const removePunctuation = (s: string) => s.replace(/[^\p{L}\p{N}\s]/gu, "");
+export const removeNumbers = (s: string) => s.replace(/\p{N}+/gu, "");
+export const removeLinesContaining = (s: string, q: string, ci = true) =>
+  q === "" ? s : lines(s).filter((l) => !(ci ? l.toLowerCase().includes(q.toLowerCase()) : l.includes(q))).join("\n");
+export const keepLinesContaining = (s: string, q: string, ci = true) =>
+  q === "" ? s : lines(s).filter((l) => (ci ? l.toLowerCase().includes(q.toLowerCase()) : l.includes(q))).join("\n");
+
+export function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export const sortWords = (s: string) => words(s).sort((a, b) => a.localeCompare(b)).join(" ");
+export const uniqueWords = (s: string, ci = true) => {
+  const seen = new Set<string>();
+  return words(s).filter((w) => {
+    const k = ci ? w.toLowerCase() : w;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).join(" ");
+};
+
+export function wordFrequency(s: string, top = 20) {
+  const map = new Map<string, number>();
+  for (const w of words(s.toLowerCase())) map.set(w, (map.get(w) ?? 0) + 1);
+  return [...map.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, top)
+    .map(([w, n], i) => `${String(i + 1).padStart(2, "0")}  ${w.padEnd(20)} ${n}`)
+    .join("\n");
+}
+
+export function acronym(s: string, sep = "") {
+  return words(s).map((w) => w[0]?.toUpperCase() ?? "").join(sep);
+}
+
+// Encoding ------------------------------------------------------------------
+export const utf8b64 = (s: string) => {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin);
+};
+export const b64decode = (s: string) => {
+  const bin = atob(s.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+};
+export const toHex = (s: string) =>
+  [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join(" ");
+export const fromHex = (s: string) =>
+  new TextDecoder().decode(Uint8Array.from((s.replace(/[^0-9a-f]/gi, "").match(/.{1,2}/g) ?? []).map((h) => parseInt(h, 16))));
+export const toBinary = (s: string) =>
+  [...new TextEncoder().encode(s)].map((b) => b.toString(2).padStart(8, "0")).join(" ");
+export const fromBinary = (s: string) =>
+  new TextDecoder().decode(Uint8Array.from((s.replace(/[^01]/g, "").match(/.{8}/g) ?? []).map((b) => parseInt(b, 2))));
+export const toUnicodeEscapes = (s: string) =>
+  [...s].map((c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+export const fromUnicodeEscapes = (s: string) =>
+  s.replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+
+export function rot13(s: string) {
+  return s.replace(/[a-zA-Z]/g, (c) => {
+    const b = c <= "Z" ? 65 : 97;
+    return String.fromCharCode(((c.charCodeAt(0) - b + 13) % 26) + b);
+  });
+}
+
+export function caesar(s: string, shift = 3) {
+  return s.replace(/[a-zA-Z]/g, (c) => {
+    const b = c <= "Z" ? 65 : 97;
+    return String.fromCharCode((((c.charCodeAt(0) - b + shift) % 26) + 26) % 26 + b);
+  });
+}
+
+export const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+export const unescapeHtml = (s: string) =>
+  s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&amp;/g, "&");
+
+export const bytes = (n: number) => {
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${u[i]}`;
+};
+
+export function numberToWords(n: number): string {
+  if (!Number.isFinite(n)) return "";
+  if (n === 0) return "zero";
+  const neg = n < 0;
+  n = Math.abs(Math.floor(n));
+  const ones = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+  const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+  const chunk = (x: number): string => {
+    if (x === 0) return "";
+    if (x < 20) return ones[x];
+    if (x < 100) return tens[Math.floor(x / 10)] + (x % 10 ? "-" + ones[x % 10] : "");
+    return ones[Math.floor(x / 100)] + " hundred" + (x % 100 ? " and " + chunk(x % 100) : "");
+  };
+  const scales = ["", " thousand", " million", " billion", " trillion"];
+  const parts: string[] = [];
+  let i = 0;
+  while (n > 0) {
+    const c = n % 1000;
+    if (c) parts.unshift(chunk(c) + scales[i]);
+    n = Math.floor(n / 1000);
+    i++;
+  }
+  return (neg ? "minus " : "") + parts.join(" ");
+}
+
+export function toRoman(num: number) {
+  if (num <= 0 || num >= 4000) return "";
+  const map: [number, string][] = [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];
+  let out = "";
+  for (const [v, s] of map) while (num >= v) { out += s; num -= v; }
+  return out;
+}
+
+export const truncate = (s: string, n: number, end = "…") => (s.length <= n ? s : s.slice(0, n).trimEnd() + end);

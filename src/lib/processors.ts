@@ -1,0 +1,827 @@
+// Client-side file processors. Everything runs in the browser; nothing is uploaded.
+
+export type OutFile = { name: string; blob: Blob };
+export type ToolResult = {
+  files: OutFile[];
+  text?: string;
+  info?: { label: string; value: string }[];
+  palette?: string[];
+  preview?: string;
+  entries?: { name: string; size: number; blob: Blob }[];
+};
+
+const MIME: Record<string, string> = {
+  jpeg: "image/jpeg", jpg: "image/jpeg", png: "image/png", webp: "image/webp",
+  avif: "image/avif", gif: "image/gif", svg: "image/svg+xml", pdf: "application/pdf",
+};
+const EXT: Record<string, string> = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif",
+};
+
+const baseName = (name: string) => name.replace(/\.[^.]+$/, "");
+
+/** Blob from typed bytes, dodging the Uint8Array<ArrayBufferLike> / BlobPart mismatch. */
+const bytesBlob = (data: Uint8Array | ArrayBuffer, type?: string) =>
+  new Blob([data as unknown as BlobPart], type ? { type } : undefined);
+
+function loadImage(file: File | Blob): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read that image.")); };
+    img.src = url;
+  });
+}
+
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(`This browser cannot encode ${type}.`))), type, quality);
+  });
+}
+
+async function encode(canvas: HTMLCanvasElement, format: string, quality: number, fallbackName: string): Promise<OutFile> {
+  const type = MIME[format] ?? "image/png";
+  let blob: Blob;
+  try { blob = await canvasBlob(canvas, type, type === "image/png" ? undefined : quality / 100); }
+  catch { blob = await canvasBlob(canvas, "image/png"); }
+  const ext = EXT[blob.type] ?? (format === "jpeg" ? "jpg" : format);
+  return { name: `${fallbackName}.${ext}`, blob };
+}
+
+function maxDim(w: number, h: number, max: number): [number, number] {
+  if (!max || Math.max(w, h) <= max) return [w, h];
+  const s = max / Math.max(w, h);
+  return [Math.round(w * s), Math.round(h * s)];
+}
+
+function drawTo(w: number, h: number, fn: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  const ctx = c.getContext("2d")!;
+  fn(ctx);
+  return c;
+}
+
+type RGB = [number, number, number];
+const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+
+function extractPalette(img: HTMLImageElement, count: number): string[] {
+  const c = drawTo(Math.min(160, img.naturalWidth), Math.min(160, img.naturalHeight), (ctx) => ctx.drawImage(img, 0, 0, Math.min(160, img.naturalWidth), Math.min(160, img.naturalHeight)));
+  const data = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+  const buckets = new Map<string, { r: number; g: number; b: number; n: number }>();
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 80) continue;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const key = [Math.round(r / 32), Math.round(g / 32), Math.round(b / 32)].join(",");
+    const e = buckets.get(key) ?? { r: 0, g: 0, b: 0, n: 0 };
+    e.r += r; e.g += g; e.b += b; e.n++;
+    buckets.set(key, e);
+  }
+  return [...buckets.values()]
+    .sort((a, b) => b.n - a.n)
+    .slice(0, count)
+    .map((e) => hex(e.r / e.n, e.g / e.n, e.b / e.n));
+}
+
+async function processImage(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  if (tool === "color-extractor") {
+    const img = await loadImage(files[0]);
+    const palette = extractPalette(img, Number(o.count ?? 6));
+    return { files: [], palette, text: palette.join("\n"), preview: "" };
+  }
+  if (tool === "image-dimensions") {
+    const img = await loadImage(files[0]);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    const g = gcd(W, H);
+    return {
+      files: [],
+      info: [
+        { label: "File", value: files[0].name },
+        { label: "Width", value: `${W} px` },
+        { label: "Height", value: `${H} px` },
+        { label: "Aspect ratio", value: `${W / g}:${H / g}` },
+        { label: "Megapixels", value: `${((W * H) / 1e6).toFixed(2)} MP` },
+        { label: "File size", value: `${(files[0].size / 1024).toFixed(1)} KB` },
+      ],
+    };
+  }
+  if (tool === "image-to-base64") {
+    const b64 = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(new Error("Could not read file"));
+      r.readAsDataURL(files[0]);
+    });
+    return { files: [], text: b64 };
+  }
+
+  const results: OutFile[] = [];
+  for (const file of files) {
+    const img = await loadImage(file);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    let canvas: HTMLCanvasElement;
+    let outFormat = String(o.format ?? "auto");
+    const isBatch = tool === "batch-images";
+    if (outFormat === "auto") outFormat = (EXT[file.type] ?? "png") === "jpg" ? "jpeg" : EXT[file.type] ?? "png";
+    const name = baseName(file.name) + (isBatch ? "" : "-kitforge");
+
+    switch (tool) {
+      case "image-compress":
+      case "image-convert": {
+        const [w, h] = maxDim(W, H, Number(o.max ?? 0));
+        canvas = drawTo(w, h, (ctx) => ctx.drawImage(img, 0, 0, w, h));
+        break;
+      }
+      case "image-resize": {
+        let w = Number(o.width ?? 0), h = Number(o.height ?? 0);
+        const pct = Number(o.percent ?? 0);
+        if (pct > 0) { w = Math.round((W * pct) / 100); h = Math.round((H * pct) / 100); }
+        if (!w && !h) { w = W; h = H; }
+        if (w && !h) h = Math.round((w * H) / W);
+        if (h && !w) w = Math.round((h * W) / H);
+        if (o.lock) h = Math.round((w * H) / W);
+        canvas = drawTo(w, h, (ctx) => ctx.drawImage(img, 0, 0, w, h));
+        break;
+      }
+      case "image-crop": {
+        const x = (Number(o.x) / 100) * W, y = (Number(o.y) / 100) * H;
+        const w = (Number(o.w) / 100) * W, h = (Number(o.h) / 100) * H;
+        canvas = drawTo(Math.max(1, w), Math.max(1, h), (ctx) => ctx.drawImage(img, x, y, w, h, 0, 0, w, h));
+        break;
+      }
+      case "image-rotate": {
+        const angle = (Number(o.angle ?? 90) * Math.PI) / 180;
+        const swap = Math.abs(Math.round(Number(o.angle) / 90)) % 2 === 1;
+        const cw = swap ? H : W, ch = swap ? W : H;
+        canvas = drawTo(cw, ch, (ctx) => {
+          ctx.translate(cw / 2, ch / 2);
+          ctx.rotate(angle);
+          if (o.flipH) ctx.scale(-1, 1);
+          if (o.flipV) ctx.scale(1, -1);
+          ctx.drawImage(img, -W / 2, -H / 2);
+        });
+        break;
+      }
+      case "photo-editor": {
+        canvas = drawTo(W, H, (ctx) => {
+          const b = Number(o.brightness ?? 100), c = Number(o.contrast ?? 100), s = Number(o.saturate ?? 100);
+          const f = String(o.filter ?? "none");
+          const extra = f === "mono" ? " grayscale(1)" : f === "sepia" ? " sepia(0.8)" : f === "warm" ? " sepia(0.25) saturate(1.3)" : f === "cool" ? " hue-rotate(-12deg) saturate(1.1)" : f === "noir" ? " grayscale(1) contrast(1.25)" : "";
+          ctx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%)${extra}`;
+          ctx.drawImage(img, 0, 0);
+        });
+        break;
+      }
+      case "grayscale-image":
+      case "invert-image":
+      case "sepia-filter":
+      case "blur-image":
+      case "pixelate-image": {
+        if (tool === "pixelate-image") {
+          const size = Math.max(2, Number(o.size ?? 12));
+          const sw = Math.max(1, Math.round(W / size)), sh = Math.max(1, Math.round(H / size));
+          const tiny = drawTo(sw, sh, (ctx) => ctx.drawImage(img, 0, 0, sw, sh));
+          canvas = drawTo(W, H, (ctx) => { ctx.imageSmoothingEnabled = false; ctx.drawImage(tiny, 0, 0, W, H); });
+        } else {
+          canvas = drawTo(W, H, (ctx) => {
+            if (tool === "grayscale-image") ctx.filter = "grayscale(1)";
+            if (tool === "invert-image") ctx.filter = "invert(1)";
+            if (tool === "sepia-filter") ctx.filter = "sepia(1)";
+            if (tool === "blur-image") ctx.filter = `blur(${Number(o.radius ?? 8)}px)`;
+            ctx.drawImage(img, 0, 0);
+          });
+        }
+        break;
+      }
+      case "image-watermark": {
+        canvas = drawTo(W, H, (ctx) => {
+          ctx.drawImage(img, 0, 0);
+          const fs = (Number(o.size ?? 5) / 100) * Math.min(W, H);
+          ctx.font = `700 ${fs}px "Inter Tight", sans-serif`;
+          ctx.fillStyle = `rgba(255,255,255,${Number(o.opacity ?? 55) / 100})`;
+          const text = String(o.text ?? "kitforge");
+          const m = ctx.measureText(text);
+          const pad = fs * 0.6;
+          const pos = String(o.position ?? "br");
+          let x = W - m.width - pad, y = H - pad;
+          if (pos === "bl" || pos === "tl") x = pad;
+          if (pos === "tr" || pos === "tl") y = pad + fs * 0.8;
+          if (pos === "center") { x = (W - m.width) / 2; y = H / 2; }
+          ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = fs * 0.15;
+          ctx.fillText(text, x, y);
+        });
+        break;
+      }
+      case "remove-metadata": {
+        canvas = drawTo(W, H, (ctx) => ctx.drawImage(img, 0, 0));
+        outFormat = file.type.includes("png") ? "png" : "jpeg";
+        break;
+      }
+      case "image-split": {
+        const rows = Number(o.rows ?? 2), cols = Number(o.cols ?? 2);
+        const tw = Math.floor(W / cols), th = Math.floor(H / rows);
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const tile = drawTo(tw, th, (ctx) => ctx.drawImage(img, c * tw, r * th, tw, th, 0, 0, tw, th));
+          results.push(await encode(tile, "png", 100, `${baseName(file.name)}-${r + 1}-${c + 1}`));
+        }
+        continue;
+      }
+      case "favicon-generator": {
+        for (const s of [16, 32, 48, 180, 192, 512]) {
+          const sq = drawTo(s, s, (ctx) => ctx.drawImage(img, 0, 0, s, s));
+          results.push({ name: `icon-${s}.png`, blob: await canvasBlob(sq, "image/png") });
+        }
+        continue;
+      }
+      case "profile-picture-maker": {
+        const s = Math.min(W, H);
+        const sq = drawTo(s, s, (ctx) => ctx.drawImage(img, (W - s) / 2, (H - s) / 2, s, s, 0, 0, s, s));
+        canvas = drawTo(Number(o.width ?? 512), Number(o.height ?? 512), (ctx) => ctx.drawImage(sq, 0, 0, Number(o.width ?? 512), Number(o.height ?? 512)));
+        outFormat = "png";
+        break;
+      }
+      case "batch-images": {
+        const [w, h] = maxDim(W, H, Number(o.width ?? 0));
+        canvas = drawTo(w, h, (ctx) => ctx.drawImage(img, 0, 0, w, h));
+        break;
+      }
+      default:
+        canvas = drawTo(W, H, (ctx) => ctx.drawImage(img, 0, 0));
+    }
+    results.push(await encode(canvas, outFormat, Number(o.quality ?? 90), name));
+  }
+
+  return { files: results, preview: results[0] ? URL.createObjectURL(results[0].blob) : undefined };
+}
+
+// --- PDF ---------------------------------------------------------------------
+function parsePages(spec: string, total: number): number[] {
+  const out = new Set<number>();
+  for (const part of String(spec).split(",")) {
+    const p = part.trim();
+    if (!p) continue;
+    const m = p.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) {
+      const a = Math.max(1, Number(m[1])), b = Math.min(total, Number(m[2]));
+      for (let i = a; i <= b; i++) out.add(i - 1);
+    } else if (/^\d+$/.test(p)) {
+      const i = Number(p);
+      if (i >= 1 && i <= total) out.add(i - 1);
+    }
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+async function processPdf(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  const { PDFDocument, degrees, rgb, StandardFonts } = await import("pdf-lib");
+  const bytes = async (f: File) => new Uint8Array(await f.arrayBuffer());
+
+  if (tool === "pdf-merge") {
+    const out = await PDFDocument.create();
+    for (const f of files) {
+      const doc = await PDFDocument.load(await bytes(f));
+      const pages = await out.copyPages(doc, doc.getPageIndices());
+      pages.forEach((p) => out.addPage(p));
+    }
+    return { files: [{ name: "merged.pdf", blob: bytesBlob(await out.save(), "application/pdf") }] };
+  }
+
+  const doc = await PDFDocument.load(await bytes(files[0]));
+  const total = doc.getPageCount();
+
+  if (tool === "pdf-info") {
+    const sizes = doc.getPages().map((p, i) => ({ i: i + 1, w: Math.round(p.getWidth()), h: Math.round(p.getHeight()) }));
+    const info = [
+      { label: "Pages", value: String(total) },
+      { label: "Title", value: doc.getTitle() || "—" },
+      { label: "Author", value: doc.getAuthor() || "—" },
+      { label: "Producer", value: doc.getProducer() || "—" },
+      { label: "Created", value: doc.getCreationDate()?.toISOString().slice(0, 10) ?? "—" },
+      { label: "Page sizes", value: [...new Set(sizes.map((s) => `${s.w}×${s.h}`))].join(", ") },
+    ];
+    return { files: [], info };
+  }
+
+  if (tool === "pdf-split") {
+    const out: OutFile[] = [];
+    const name = baseName(files[0].name);
+    if (o.mode === "each") {
+      for (let i = 0; i < total; i++) {
+        const d = await PDFDocument.create();
+        const [p] = await d.copyPages(doc, [i]);
+        d.addPage(p);
+        out.push({ name: `${name}-page-${i + 1}.pdf`, blob: bytesBlob(await d.save(), "application/pdf") });
+      }
+    } else if (o.mode === "every") {
+      const n = Math.max(1, Number(o.every ?? 2));
+      for (let start = 0; start < total; start += n) {
+        const idx = Array.from({ length: Math.min(n, total - start) }, (_, k) => start + k);
+        const d = await PDFDocument.create();
+        const pages = await d.copyPages(doc, idx);
+        pages.forEach((p) => d.addPage(p));
+        out.push({ name: `${name}-${start + 1}-${start + idx.length}.pdf`, blob: bytesBlob(await d.save(), "application/pdf") });
+      }
+    } else {
+      const groups = String(o.ranges).split(",").map((s) => parsePages(s, total)).filter((g) => g.length);
+      groups.forEach((g, i) => out.push({ name: `${name}-part-${i + 1}.pdf`, blob: bytesBlob(new Uint8Array(), "application/pdf") }));
+      for (let i = 0; i < groups.length; i++) {
+        const d = await PDFDocument.create();
+        const pages = await d.copyPages(doc, groups[i]);
+        pages.forEach((p) => d.addPage(p));
+        out[i].blob = bytesBlob(await d.save(), "application/pdf");
+      }
+    }
+    return { files: out };
+  }
+
+  if (tool === "pdf-rotate") {
+    const sel = o.pages ? parsePages(o.pages, total) : doc.getPageIndices();
+    doc.getPages().forEach((p, i) => { if (sel.includes(i)) p.setRotation(degrees(Number(o.angle ?? 90))); });
+    return { files: [{ name: `${baseName(files[0].name)}-rotated.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }] };
+  }
+
+  if (tool === "pdf-delete-pages" || tool === "pdf-extract-pages") {
+    const sel = parsePages(o.pages, total);
+    const keep = tool === "pdf-delete-pages" ? Array.from({ length: total }, (_, i) => i).filter((i) => !sel.includes(i)) : sel;
+    if (!keep.length) throw new Error("That would leave no pages.");
+    const d = await PDFDocument.create();
+    const pages = await d.copyPages(doc, keep);
+    pages.forEach((p) => d.addPage(p));
+    return { files: [{ name: `${baseName(files[0].name)}-pages.pdf`, blob: bytesBlob(await d.save(), "application/pdf") }] };
+  }
+
+  if (tool === "pdf-reorder") {
+    const order = parsePages(o.order, total);
+    const final = [...order, ...Array.from({ length: total }, (_, i) => i).filter((i) => !order.includes(i))];
+    const d = await PDFDocument.create();
+    const pages = await d.copyPages(doc, final);
+    pages.forEach((p) => d.addPage(p));
+    return { files: [{ name: `${baseName(files[0].name)}-reordered.pdf`, blob: bytesBlob(await d.save(), "application/pdf") }] };
+  }
+
+  if (tool === "pdf-watermark") {
+    const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    for (const p of doc.getPages()) {
+      const { width, height } = p.getSize();
+      const size = Number(o.size ?? 48);
+      p.drawText(String(o.text ?? "CONFIDENTIAL"), {
+        x: width / 2 - (String(o.text).length * size * 0.5) / 2,
+        y: height / 2,
+        size,
+        font,
+        color: rgb(0.35, 0.35, 0.35),
+        opacity: Number(o.opacity ?? 18) / 100,
+        rotate: degrees(35),
+      });
+    }
+    return { files: [{ name: `${baseName(files[0].name)}-watermarked.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }] };
+  }
+
+  if (tool === "pdf-page-numbers") {
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const start = Number(o.start ?? 1), size = Number(o.size ?? 10);
+    doc.getPages().forEach((p, i) => {
+      const { width, height } = p.getSize();
+      const label = String(start + i);
+      const pos = String(o.position ?? "bottom-center");
+      const w = font.widthOfTextAtSize(label, size);
+      const x = pos.endsWith("right") ? width - 36 - w : pos.endsWith("left") ? 36 : width / 2 - w / 2;
+      const y = pos.startsWith("top") ? height - 28 : 22;
+      p.drawText(label, { x, y, size, font, color: rgb(0.3, 0.3, 0.3) });
+    });
+    return { files: [{ name: `${baseName(files[0].name)}-numbered.pdf`, blob: bytesBlob(await doc.save(), "application/pdf") }] };
+  }
+
+  // compress
+  const blob = bytesBlob(await doc.save({ useObjectStreams: true }), "application/pdf");
+  return { files: [{ name: `${baseName(files[0].name)}-compressed.pdf`, blob }] };
+}
+
+// --- Images to PDF -----------------------------------------------------------
+async function imagesToPdf(files: File[], o: Record<string, any>): Promise<ToolResult> {
+  const { PDFDocument } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  for (const f of files) {
+    const img = await loadImage(f);
+    const c = drawTo(img.naturalWidth, img.naturalHeight, (ctx) => ctx.drawImage(img, 0, 0));
+    const jpg = await canvasBlob(c, "image/jpeg", 0.92);
+    const embedded = await doc.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+    let pw = 595.28, ph = 841.89;
+    if (o.page === "letter") { pw = 612; ph = 792; }
+    if (o.page === "fit") { pw = embedded.width; ph = embedded.height; }
+    const landscape = o.orient === "landscape" || (o.orient === "auto" && embedded.width > embedded.height);
+    if (landscape && o.page !== "fit") [pw, ph] = [ph, pw];
+    const page = doc.addPage([pw, ph]);
+    const margin = o.page === "fit" ? 0 : 24;
+    const scale = Math.min((pw - margin * 2) / embedded.width, (ph - margin * 2) / embedded.height);
+    const w = embedded.width * scale, h = embedded.height * scale;
+    page.drawImage(embedded, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
+  }
+  return { files: [{ name: "images.pdf", blob: bytesBlob(await doc.save(), "application/pdf") }] };
+}
+
+// --- Files -------------------------------------------------------------------
+const SIGNATURES: { sig: number[]; type: string; ext: string }[] = [
+  { sig: [0x89, 0x50, 0x4e, 0x47], type: "image/png", ext: "png" },
+  { sig: [0xff, 0xd8, 0xff], type: "image/jpeg", ext: "jpg" },
+  { sig: [0x47, 0x49, 0x46, 0x38], type: "image/gif", ext: "gif" },
+  { sig: [0x25, 0x50, 0x44, 0x46], type: "application/pdf", ext: "pdf" },
+  { sig: [0x50, 0x4b, 0x03, 0x04], type: "application/zip", ext: "zip" },
+  { sig: [0x52, 0x49, 0x46, 0x46], type: "audio/video (RIFF)", ext: "riff" },
+  { sig: [0x1a, 0x45, 0xdf, 0xa3], type: "video/webm or matroska", ext: "webm" },
+  { sig: [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70], type: "video/mp4", ext: "mp4" },
+  { sig: [0x49, 0x44, 0x33], type: "audio/mpeg", ext: "mp3" },
+  { sig: [0x4f, 0x67, 0x67, 0x53], type: "audio/ogg", ext: "ogg" },
+  { sig: [0x7f, 0x45, 0x4c, 0x46], type: "application/x-elf", ext: "elf" },
+  { sig: [0x4d, 0x5a], type: "application/x-msdownload", ext: "exe" },
+  { sig: [0x77, 0x4f, 0x46, 0x46], type: "font/woff", ext: "woff" },
+  { sig: [0x77, 0x4f, 0x46, 0x32], type: "font/woff2", ext: "woff2" },
+];
+
+function detect(head: Uint8Array): { type: string; ext: string } {
+  for (const s of SIGNATURES) {
+    if (s.sig.every((b, i) => head[i] === b)) return { type: s.type, ext: s.ext };
+  }
+  return { type: "application/octet-stream", ext: "bin" };
+}
+
+const fmtSize = (n: number) => {
+  const u = ["B", "KB", "MB", "GB"];
+  let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+};
+
+async function sha(algo: "SHA-1" | "SHA-256" | "SHA-512", buf: ArrayBuffer) {
+  const d = await crypto.subtle.digest(algo, buf);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function processFile(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  if (tool === "zip-create") {
+    const { zip } = await import("fflate");
+    const entries: Record<string, Uint8Array> = {};
+    for (const f of files) entries[o.dirs ? f.name : baseName(f.name) + "." + (f.name.split(".").pop() ?? "bin")] = new Uint8Array(await f.arrayBuffer());
+    const zipped = await new Promise<Uint8Array>((resolve, reject) => zip(entries, { level: Number(o.level ?? 6) as any }, (err, data) => (err ? reject(err) : resolve(data))));
+    return { files: [{ name: "archive.zip", blob: bytesBlob(zipped, "application/zip") }] };
+  }
+
+  if (tool === "file-size-analyzer") {
+    const total = files.reduce((n, f) => n + f.size, 0);
+    const rows = files.sort((a, b) => b.size - a.size).map((f) => ({ label: f.name, value: `${fmtSize(f.size)} · ${((f.size / total) * 100).toFixed(1)}%` }));
+    return { files: [], info: [{ label: "Total", value: fmtSize(total) }, { label: "Files", value: String(files.length) }, ...rows] };
+  }
+
+  const f = files[0];
+  const buf = await f.arrayBuffer();
+  const head = new Uint8Array(buf.slice(0, 16));
+  const detected = detect(head);
+
+  if (tool === "file-type-detector") {
+    return {
+      files: [],
+      text: [
+        `Name        ${f.name}`,
+        `Reported    ${f.type || "unknown"}`,
+        `Detected    ${detected.type}`,
+        `Signature   ${[...head.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join(" ")}`,
+        `Size        ${fmtSize(f.size)}`,
+      ].join("\n"),
+    };
+  }
+
+  if (tool === "checksum") {
+    const [s1, s256, s512] = await Promise.all([sha("SHA-1", buf), sha("SHA-256", buf), sha("SHA-512", buf)]);
+    return { files: [], text: `File     ${f.name}\nSize     ${fmtSize(f.size)}\n\nSHA-1    ${s1}\nSHA-256  ${s256}\nSHA-512  ${s512}` };
+  }
+
+  // file-inspector
+  const s256 = await sha("SHA-256", buf);
+  return {
+    files: [],
+    info: [
+      { label: "Name", value: f.name },
+      { label: "Reported type", value: f.type || "unknown" },
+      { label: "Detected type", value: detected.type },
+      { label: "Size", value: fmtSize(f.size) },
+      { label: "Signature", value: [...head.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join(" ") },
+      { label: "SHA-256", value: s256 },
+    ],
+  };
+}
+
+async function processZip(tool: string, files: File[], _o: Record<string, any>): Promise<ToolResult> {
+  const { unzipSync } = await import("fflate");
+  const data = unzipSync(new Uint8Array(await files[0].arrayBuffer()));
+  const entries = Object.entries(data)
+    .filter(([name]) => !name.endsWith("/"))
+    .map(([name, bytes]) => ({ name, size: bytes.length, blob: bytesBlob(bytes) }));
+  return { files: [], entries };
+}
+
+// --- Social ------------------------------------------------------------------
+async function processSocial(files: File[], o: Record<string, any>): Promise<ToolResult> {
+  const presets: Record<string, [number, number]> = {
+    "instagram-post": [1080, 1080], "instagram-story": [1080, 1920], "x-post": [1600, 900],
+    "linkedin-post": [1200, 627], "youtube-thumb": [1280, 720], "og-image": [1200, 630],
+  };
+  const [pw, ph] = o.preset === "custom" ? [Number(o.width), Number(o.height)] : presets[o.preset] ?? [1080, 1080];
+  const img = files[0] ? await loadImage(files[0]) : null;
+  const canvas = drawTo(pw, ph, (ctx) => {
+    ctx.fillStyle = String(o.bg ?? "#ff4d00");
+    ctx.fillRect(0, 0, pw, ph);
+    if (img) {
+      const scale = o.fit === "contain" ? Math.min(pw / img.naturalWidth, ph / img.naturalHeight) : Math.max(pw / img.naturalWidth, ph / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      ctx.drawImage(img, (pw - w) / 2, (ph - h) / 2, w, h);
+      ctx.fillStyle = "rgba(0,0,0,.28)";
+      ctx.fillRect(0, 0, pw, ph);
+    }
+    const fs = Math.round(Math.min(pw, ph) * 0.085);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "left";
+    ctx.font = `800 ${fs}px "Inter Tight", sans-serif`;
+    const headline = String(o.headline ?? "");
+    const words = headline.split(" ");
+    const linesArr: string[] = [];
+    let cur = "";
+    for (const w of words) { if ((cur + " " + w).trim().length * fs * 0.52 > pw * 0.84 && cur) { linesArr.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }
+    if (cur) linesArr.push(cur);
+    const lh = fs * 1.1;
+    const startY = ph * 0.72 - (linesArr.length - 1) * lh;
+    linesArr.forEach((l, i) => ctx.fillText(l, pw * 0.08, startY + i * lh));
+    ctx.font = `500 ${Math.round(fs * 0.28)}px "Inter Tight", sans-serif`;
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.fillText(String(o.sub ?? ""), pw * 0.08, startY + linesArr.length * lh);
+  });
+  const blob = await canvasBlob(canvas, "image/png");
+  return { files: [{ name: `${o.preset ?? "social"}-${pw}x${ph}.png`, blob }], preview: URL.createObjectURL(blob) };
+}
+
+// --- Media (audio / video, all local) ----------------------------------------
+const fmtDuration = (sec: number) => {
+  if (!Number.isFinite(sec) || sec < 0) return "—";
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+  return `${h > 0 ? h + ":" : ""}${mm}:${String(r).padStart(2, "0")}`;
+};
+
+function loadMediaElement(file: File, kind: "audio" | "video"): Promise<HTMLMediaElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const el = (kind === "video" ? document.createElement("video") : document.createElement("audio")) as HTMLMediaElement;
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Timed out reading that media file. Try a smaller or standard-format file."));
+    }, 20000);
+    el.preload = "auto";
+    if (kind === "video") {
+      (el as HTMLVideoElement).muted = true;
+      (el as HTMLVideoElement).playsInline = true;
+    }
+    el.onloadedmetadata = () => {
+      clearTimeout(timer);
+      resolve(el);
+    };
+    el.onerror = () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read that media file. This browser may not support its format."));
+    };
+    el.src = url;
+  });
+}
+
+async function decodeAudio(file: File): Promise<AudioBuffer> {
+  const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+  if (!Ctx) throw new Error("This browser has no Web Audio support, so audio decoding is unavailable.");
+  const ctx: AudioContext = new Ctx();
+  try {
+    const buf = await file.arrayBuffer();
+    return await ctx.decodeAudioData(buf.slice(0));
+  } catch {
+    throw new Error("Could not decode that audio file. This browser may not support its format.");
+  } finally {
+    void ctx.close().catch(() => undefined);
+  }
+}
+
+/** Interleave AudioBuffer channels into a 16-bit PCM WAV blob. */
+function encodeWav(buffer: AudioBuffer, startSec: number, endSec: number): Blob {
+  const sampleRate = buffer.sampleRate;
+  const channels = buffer.numberOfChannels;
+  const from = Math.max(0, Math.floor(startSec * sampleRate));
+  const to = endSec > 0 ? Math.min(buffer.length, Math.ceil(endSec * sampleRate)) : buffer.length;
+  const frames = Math.max(1, to - from);
+  const bytesPerSample = 2;
+  const blockAlign = channels * bytesPerSample;
+  const dataSize = frames * blockAlign;
+  const out = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(out);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataSize, true);
+
+  const channelData: Float32Array[] = [];
+  for (let c = 0; c < channels; c++) channelData.push(buffer.getChannelData(c));
+  let off = 44;
+  for (let i = from; i < to; i++) {
+    for (let c = 0; c < channels; c++) {
+      const v = Math.max(-1, Math.min(1, channelData[c][i] ?? 0));
+      view.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+      off += 2;
+    }
+  }
+  return bytesBlob(new Uint8Array(out), "audio/wav");
+}
+
+async function processMedia(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  const file = files[0];
+
+  if (tool === "audio-info") {
+    let info: { label: string; value: string }[];
+    try {
+      const buffer = await decodeAudio(file);
+      let peak = 0;
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        const data = buffer.getChannelData(c);
+        for (let i = 0; i < data.length; i += 16) {
+          const a = Math.abs(data[i]);
+          if (a > peak) peak = a;
+        }
+      }
+      const kbps = buffer.duration > 0 ? Math.round(((file.size * 8) / buffer.duration) / 1000) : 0;
+      info = [
+        { label: "File", value: file.name },
+        { label: "Type", value: file.type || "audio" },
+        { label: "Size", value: fmtSize(file.size) },
+        { label: "Duration", value: fmtDuration(buffer.duration) },
+        { label: "Channels", value: buffer.numberOfChannels === 1 ? "Mono (1)" : buffer.numberOfChannels === 2 ? "Stereo (2)" : String(buffer.numberOfChannels) },
+        { label: "Sample rate", value: `${(buffer.sampleRate / 1000).toFixed(1)} kHz` },
+        { label: "Est. bitrate", value: kbps ? `~${kbps} kbps` : "—" },
+        { label: "Peak level", value: peak > 0 ? `${(20 * Math.log10(peak)).toFixed(1)} dB` : "silent" },
+      ];
+    } catch {
+      const el = await loadMediaElement(file, "audio");
+      info = [
+        { label: "File", value: file.name },
+        { label: "Type", value: file.type || "audio" },
+        { label: "Size", value: fmtSize(file.size) },
+        { label: "Duration", value: fmtDuration(el.duration) },
+      ];
+    }
+    return { files: [], info };
+  }
+
+  if (tool === "video-info") {
+    const el = (await loadMediaElement(file, "video")) as HTMLVideoElement;
+    const W = el.videoWidth || 0;
+    const H = el.videoHeight || 0;
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    const g = W && H ? gcd(W, H) : 0;
+    return {
+      files: [],
+      info: [
+        { label: "File", value: file.name },
+        { label: "Type", value: file.type || "video" },
+        { label: "Size", value: fmtSize(file.size) },
+        { label: "Duration", value: fmtDuration(el.duration) },
+        { label: "Dimensions", value: W ? `${W} × ${H}` : "—" },
+        { label: "Aspect ratio", value: g ? `${W / g}:${H / g}` : "—" },
+        { label: "Orientation", value: W > H ? "Landscape" : W < H ? "Portrait" : "Square" },
+      ],
+    };
+  }
+
+  if (tool === "video-thumbnail") {
+    const el = (await loadMediaElement(file, "video")) as HTMLVideoElement;
+    const at = Number(o.at ?? 1);
+    const target = o.mode === "percent"
+      ? (Math.min(100, Math.max(0, at)) / 100) * (el.duration || 0)
+      : at;
+    const seekTo = Math.max(0, Math.min(target, Math.max(0, (el.duration || 0) - 0.05)));
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Seeking stalled. Try a different moment.")), 20000);
+      el.onseeked = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      el.currentTime = seekTo;
+    });
+    let w = el.videoWidth;
+    let h = el.videoHeight;
+    const maxW = Number(o.maxWidth ?? 0);
+    if (maxW > 0 && w > maxW) {
+      h = Math.round((h * maxW) / w);
+      w = maxW;
+    }
+    const canvas = drawTo(Math.max(1, w), Math.max(1, h), (ctx) => ctx.drawImage(el, 0, 0, w, h));
+    const format = String(o.format ?? "png");
+    const type = format === "jpeg" ? "image/jpeg" : "image/png";
+    const blob = await canvasBlob(canvas, type, format === "jpeg" ? 0.92 : undefined);
+    const ext = format === "jpeg" ? "jpg" : "png";
+    const stamp = String(Math.round(seekTo * 10)).replace(".", "p");
+    return {
+      files: [{ name: `${baseName(file.name)}-frame-${stamp}s.${ext}`, blob }],
+      preview: URL.createObjectURL(blob),
+      info: [
+        { label: "Frame at", value: fmtDuration(seekTo) },
+        { label: "Image size", value: `${w} × ${h}` },
+      ],
+    };
+  }
+
+  if (tool === "audio-trim") {
+    const buffer = await decodeAudio(file);
+    const start = Number(o.start ?? 0);
+    let end = Number(o.end ?? 0);
+    if (start >= buffer.duration) throw new Error("The start point is beyond the end of the file.");
+    if (end <= 0 || end > buffer.duration) end = buffer.duration;
+    if (end <= start) throw new Error("The end point must be after the start point.");
+    const blob = encodeWav(buffer, start, end);
+    return {
+      files: [{ name: `${baseName(file.name)}-trimmed.wav`, blob }],
+      info: [
+        { label: "Kept", value: `${fmtDuration(start)} → ${fmtDuration(end)} (${fmtDuration(end - start)})` },
+        { label: "Format", value: `WAV · ${(buffer.sampleRate / 1000).toFixed(1)} kHz · ${buffer.numberOfChannels === 1 ? "mono" : "stereo"}` },
+      ],
+    };
+  }
+
+  // audio-waveform
+  const buffer = await decodeAudio(file);
+  const width = Math.max(200, Math.min(4000, Number(o.width ?? 1200)));
+  const height = Math.max(60, Math.min(1200, Number(o.height ?? 240)));
+  const mixed = new Float32Array(buffer.length);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < buffer.length; i++) mixed[i] += data[i] / buffer.numberOfChannels;
+  }
+  const canvas = drawTo(width, height, (ctx) => {
+    ctx.fillStyle = String(o.bg ?? "#141416");
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = String(o.color ?? "#ff4d00");
+    const per = Math.max(1, Math.floor(buffer.length / width));
+    const mid = height / 2;
+    for (let x = 0; x < width; x++) {
+      let peak = 0;
+      const from = x * per;
+      const to = Math.min(buffer.length, from + per);
+      for (let i = from; i < to; i += 8) {
+        const a = Math.abs(mixed[i]);
+        if (a > peak) peak = a;
+      }
+      const barH = Math.max(1, peak * mid * 0.96);
+      ctx.fillRect(x, mid - barH, 1, barH * 2);
+    }
+  });
+  const blob = await canvasBlob(canvas, "image/png");
+  return {
+    files: [{ name: `${baseName(file.name)}-waveform.png`, blob }],
+    preview: URL.createObjectURL(blob),
+    info: [{ label: "Duration", value: fmtDuration(buffer.duration) }],
+  };
+}
+
+export async function runProcessor(tool: string, files: File[], opts: Record<string, any>): Promise<ToolResult> {
+  if (tool === "images-to-pdf") return imagesToPdf(files, opts);
+  if (tool.startsWith("pdf-")) return processPdf(tool, files, opts);
+  if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer") return processFile(tool, files, opts);
+  if (tool === "zip-extract") return processZip(tool, files, opts);
+  if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
+  if (tool === "audio-info" || tool === "video-info" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-waveform") return processMedia(tool, files, opts);
+  return processImage(tool, files, opts);
+}
+
+export function downloadBlob(blob: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+export async function zipResults(files: OutFile[]): Promise<Blob> {
+  const { zipSync } = await import("fflate");
+  const entries: Record<string, Uint8Array> = {};
+  for (const f of files) entries[f.name] = new Uint8Array(await f.blob.arrayBuffer());
+  return bytesBlob(zipSync(entries), "application/zip");
+}

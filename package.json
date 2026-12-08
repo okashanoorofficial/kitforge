@@ -1,0 +1,39 @@
+{
+  "name": "kitforge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kitforge — a fast, private toolbox for files, images, PDFs, data and code. Everything runs in your browser.",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": { "node": ">=20.9" },
+  "packageManager": "pnpm@12.22.0",
+  "dependencies": {
+    "clsx": "2.1.1",
+    "fflate": "0.8.2",
+    "js-yaml": "4.1.0",
+    "lucide-react": "0.468.0",
+    "next": "16.5.0",
+    "papaparse": "5.4.1",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "2.6.0"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "26.6.11",
+    "@types/papaparse": "5.3.16",
+    "@types/qrcode": "1.5.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "autoprefixer": "10.4.20",
+    "postcss": "8.4.49",
+    "tailwindcss": "3.4.17",
+    "typescript": "5.9.3"
+  }
+}

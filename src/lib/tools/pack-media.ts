@@ -1,0 +1,87 @@
+import { colorOpt, num, sel, tool } from "./helpers";
+import type { Tool } from "./types";
+
+const media = (
+  slug: string,
+  name: string,
+  tagline: string,
+  summary: string,
+  worksWith: Tool["worksWith"],
+  opts: Tool["options"] = [],
+  extra: Partial<Tool> = {},
+): Tool =>
+  tool(slug, name, "media", {
+    tagline,
+    summary,
+    keywords: [name.toLowerCase(), "audio", "video", "browser"],
+    worksWith,
+    kind: "custom",
+    ui: "media",
+    options: opts,
+    ...extra,
+  });
+
+export const mediaTools: Tool[] = [
+  media(
+    "audio-info",
+    "Audio Info",
+    "Duration, channels, sample rate and bitrate for any audio file.",
+    "Inspect an audio file locally: duration, channel count, sample rate, estimated bitrate and peak level.",
+    ["audio"],
+    [],
+    { keywords: ["audio info", "mp3 info", "audio metadata", "bitrate"] },
+  ),
+
+  media(
+    "video-info",
+    "Video Info",
+    "Duration, resolution and aspect ratio for any video file.",
+    "Inspect a video file locally: duration, dimensions, aspect ratio and file size — without uploading it.",
+    ["video"],
+    [],
+    { keywords: ["video info", "video metadata", "resolution", "dimensions"] },
+  ),
+
+  media(
+    "video-thumbnail",
+    "Video Thumbnail",
+    "Pull a frame out of a video as an image.",
+    "Seek to any moment in a video and save that frame as a PNG or JPEG image, at the original size or scaled down.",
+    ["video"],
+    [
+      sel("mode", "Seek by", "seconds", [["seconds", "Seconds"], ["percent", "Percent of duration"]]),
+      num("at", "Moment", 1, { min: 0, max: 86400, step: 0.1 }),
+      sel("format", "Image format", "png", [["png", "PNG"], ["jpeg", "JPEG"]]),
+      num("maxWidth", "Max width (0 = original)", 0, { min: 0, max: 3840 }),
+    ],
+    { output: "file", keywords: ["video thumbnail", "extract frame", "video to image", "screenshot video"] },
+  ),
+
+  media(
+    "audio-trim",
+    "Audio Trim",
+    "Cut a section out of an audio file and save it as WAV.",
+    "Trim an audio file between a start and end point in the browser and download the result as a WAV file. Nothing is uploaded.",
+    ["audio"],
+    [
+      num("start", "Start (seconds)", 0, { min: 0, max: 86400, step: 0.1 }),
+      num("end", "End (seconds, 0 = file end)", 0, { min: 0, max: 86400, step: 0.1 }),
+    ],
+    { output: "file", keywords: ["trim audio", "cut mp3", "audio cutter", "split audio"] },
+  ),
+
+  media(
+    "audio-waveform",
+    "Audio Waveform",
+    "Turn audio into a waveform picture.",
+    "Render the waveform of an audio file as a PNG image you can use in docs, slides or a player UI.",
+    ["audio"],
+    [
+      num("width", "Width (px)", 1200, { min: 200, max: 4000 }),
+      num("height", "Height (px)", 240, { min: 60, max: 1200 }),
+      colorOpt("color", "Wave colour", "#ff4d00"),
+      colorOpt("bg", "Background", "#141416"),
+    ],
+    { output: "file", keywords: ["waveform", "audio waveform image", "sound wave picture"] },
+  ),
+];

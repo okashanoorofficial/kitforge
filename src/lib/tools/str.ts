@@ -286,7 +286,10 @@ export const truncate = (s: string, n: number, end = "…") => (s.length <= n ? 
 
 // MD5 (RFC 1321) — Web Crypto has no MD5, so a compact pure-JS version.
 export function md5(input: string): string {
-  const bytes = new TextEncoder().encode(input);
+  return md5Bytes(new TextEncoder().encode(input));
+}
+
+export function md5Bytes(bytes: Uint8Array): string {
   const origLen = bytes.length;
   const bitLenLo = (origLen * 8) >>> 0;
   const bitLenHi = Math.floor(origLen / 536870912) >>> 0;

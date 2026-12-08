@@ -529,4 +529,71 @@ export const designTools: Tool[] = [
       return `${toHex(c)}${alpha}   (8-digit hex)\nrgba(${r}, ${g}, ${b}, ${a / 100})   (legacy)\nrgb(${r} ${g} ${b} / ${a / 100})   (modern CSS)`;
     },
   }),
+
+  genTool("mesh-gradient-generator", "Mesh Gradient Generator", "design", {
+    tagline: "Soft aurora gradients from up to four colours.",
+    summary: "Generate a layered, soft mesh-gradient background from a palette of up to four colours.",
+    keywords: ["mesh gradient", "css gradient", "mesh", "gradient generator", "aurora"],
+    worksWith: ["color", "code", "none"],
+    options: [colorOpt("c1", "Colour 1", "#ff4d00"), colorOpt("c2", "Colour 2", "#8b5cf6"), colorOpt("c3", "Colour 3", "#22c55e"), colorOpt("c4", "Colour 4", "#0ea5e9")],
+    generate: (o) => {
+      const c = (x: string) => x;
+      return [
+        `background: radial-gradient(circle at 20% 20%, ${c(o.c1)} 0%, transparent 60%),`,
+        `radial-gradient(circle at 80% 10%, ${c(o.c2)} 0%, transparent 55%),`,
+        `radial-gradient(circle at 60% 90%, ${c(o.c3)} 0%, transparent 60%),`,
+        `radial-gradient(circle at 10% 80%, ${c(o.c4)} 0%, transparent 55%);`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("glassmorphism-generator", "Glassmorphism Generator", "design", {
+    tagline: "Frosted-glass panel CSS in one shot.",
+    summary: "Generate a frosted-glass card style with tint, blur, radius and border — copy the CSS straight into a project.",
+    keywords: ["glassmorphism", "frosted glass", "glass panel", "css card", "frosted"],
+    worksWith: ["color", "code", "none"],
+    options: [colorOpt("bg", "Tint", "#0ea5e9"), num("blur", "Blur (px)", 18, { min: 0, max: 60 }), num("radius", "Radius (px)", 18, { min: 0, max: 60 }), num("opacity", "Tint opacity %", 18, { min: 0, max: 60 })],
+    generate: (o) => {
+      const hex = /^#([0-9a-f]{6})$/i.exec(String(o.bg ?? "#0ea5e9"))?.[1] ?? "0ea5e9";
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const a = Math.max(0, Math.min(100, Number(o.opacity ?? 18))) / 100;
+      return [
+        `.glass-panel {`,
+        `  background: rgba(${r}, ${g}, ${b}, ${a.toFixed(2)});`,
+        `  backdrop-filter: blur(${o.blur}px) saturate(160%);`,
+        `  -webkit-backdrop-filter: blur(${o.blur}px) saturate(160%);`,
+        `  border: 1px solid rgba(255, 255, 255, 0.25);`,
+        `  border-radius: ${o.radius}px;`,
+        `}`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("css-animate-generator", "CSS Animation Generator", "design", {
+    tagline: "Copy-paste keyframe animations for anything.",
+    summary: "Generate fill-mode-aware keyframe animations: fade, slide, pulse, bounce, float, spin or zoom.",
+    keywords: ["css animation", "keyframes", "css animate", "animation generator", "css"],
+    worksWith: ["code", "color", "none"],
+    options: [sel("preset", "Preset", "fade", [["fade", "Fade"], ["slide", "Slide in"], ["pulse", "Pulse"], ["bounce", "Bounce"], ["float", "Float"], ["spin", "Spin"], ["zoom", "Zoom"]])],
+    generate: (o) => {
+      const preset = String(o.preset ?? "fade");
+      const specs: Record<string, { kf: string; props: Record<string, Record<string, string>> }> = {
+        fade: { kf: "@keyframes kf { from { opacity: 0; } to { opacity: 1; } }", props: { "0%": { opacity: "0" }, "100%": { opacity: "1" } } },
+        slide: { kf: "@keyframes kf { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }", props: { "0%": { transform: "translateY(24px)", opacity: "0" }, "100%": { transform: "translateY(0)", opacity: "1" } } },
+        pulse: { kf: "@keyframes kf { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }", props: { "0%, 100%": { transform: "scale(1)" }, "50%": { transform: "scale(1.06)" } } },
+        bounce: { kf: "@keyframes kf { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-18px); } 60% { transform: translateY(6px); } }", props: { "0%, 100%": { transform: "translateY(0)" }, "30%": { transform: "translateY(-18px)" }, "60%": { transform: "translateY(6px)" } } },
+        float: { kf: "@keyframes kf { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }", props: { "0%, 100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-12px)" } } },
+        spin: { kf: "@keyframes kf { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }", props: { from: { transform: "rotate(0deg)" }, to: { transform: "rotate(360deg)" } } },
+        zoom: { kf: "@keyframes kf { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }", props: { from: { transform: "scale(0.8)", opacity: "0" }, to: { transform: "scale(1)", opacity: "1" } } },
+      };
+      const spec = specs[preset] ?? specs.fade;
+      const body = Object.entries(spec.props)
+        .map(([k, v]) => `  ${k} {${Object.entries(v).map(([prop, val]) => ` ${prop}: ${val};`).join(" ")}}`)
+        .join("\n");
+      const usage = ".anim { animation: kf 600ms ease both; }\n.anim:hover { animation-play-state: paused; }";
+      return `@keyframes kf {\n${body}\n}\n\n${usage}`;
+    },
+  }),
 ];

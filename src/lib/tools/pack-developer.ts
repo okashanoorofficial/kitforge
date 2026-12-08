@@ -1,6 +1,6 @@
 import yaml from "js-yaml";
 import Papa from "papaparse";
-import { area, chk, num, sel, textTool, txt, genTool } from "./helpers";
+import { area, chk, colorOpt, num, sel, textTool, txt, genTool } from "./helpers";
 import type { Tool } from "./types";
 import {
   utf8b64, b64decode, toHex, fromHex, toBinary, fromBinary, toUnicodeEscapes,
@@ -1436,5 +1436,231 @@ export const developerTools: Tool[] = [
         })
         .join("\n\n"),
     ),
+  }),
+
+  textTool("binary-converter", "Binary Converter", "developer", {
+    tagline: "Text and binary strings, two ways.",
+    summary: "Turn plain text into a binary string of 0s and 1s, or read a binary string back into text.",
+    keywords: ["binary converter", "text to binary", "binary to text", "binary encoder"],
+    worksWith: ["code", "text"],
+    options: [sel("mode", "Direction", "toBinary", [["toBinary", "Text → Binary"], ["toText", "Binary → Text"]])],
+    run: (s, o) => {
+      const src = String(s ?? "");
+      if (o.mode === "toText") {
+        const bits = src.replace(/\s+/g, "").replace(/[^01]/g, "");
+        const padded = bits.padStart(Math.ceil(bits.length / 8) * 8, "0");
+        const bytes = Array.from({ length: Math.ceil(padded.length / 8) }, (_, i) => padded.slice(i * 8, (i + 1) * 8));
+        const nums = bytes.map((b) => parseInt(b, 2));
+        const u8 = new Uint8Array(nums);
+        return new TextDecoder().decode(u8);
+      }
+      const bytes = new TextEncoder().encode(String(s ?? ""));
+      const bits = Array.from(bytes, (b) => b.toString(2).padStart(8, "0")).join("");
+      return bits;
+    },
+  }),
+
+  textTool("cidr-splitter", "CIDR Splitter", "developer", {
+    tagline: "Every usable host range inside a network.",
+    summary: "Split a CIDR block like 192.168.1.0/24 into its network, first host, last host and broadcast.",
+    keywords: ["cidr", "subnet", "network calculator", "ip range", "cidr splitter"],
+    worksWith: ["code", "text"],
+    options: [txt("cidr", "CIDR notation", "192.168.1.0/24")],
+    run: (s, o) => {
+      const m = String(o.cidr ?? "").trim().match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\/(\d{1,2})$/);
+      if (!m) return "Enter a CIDR block like 192.168.1.0/24.";
+      const octets = m[1].split(".").map(Number);
+      const ip = octets.reduce((acc, v, i) => acc + (v || 0) * 256 ** (3 - i), 0);
+      const prefix = Number(m[2]);
+      const size = Math.pow(2, 32 - prefix);
+      const network = ip & ~(size - 1);
+      const first = network + 1;
+      const last = network + size - 2;
+      return [
+        `Network    ${m[1]}/${prefix}`,
+        `First host  ${first}`,
+        `Last host  ${last}`,
+        `Usable     ${Math.max(0, last - first + 1)} addresses`,
+        `Broadcast  ${network + size - 1}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("code-point-converter", "Code Point Converter", "developer", {
+    tagline: "Characters ⇄ Unicode code points.",
+    summary: "Turn any character into its Unicode code point or expand a code point back into the character.",
+    keywords: ["code point", "unicode code", "character code", "ord", "unicode"],
+    worksWith: ["code", "text"],
+    options: [sel("mode", "Direction", "charToCode", [["charToCode", "Character → Code point"], ["codeToChar", "Code point → Character"]]), txt("char", "Character", "A")],
+    run: (s, o) => {
+      const src = String(o.char ?? s).trim();
+      if (o.mode === "charToCode") return `U+${(src.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}   ${src}`;
+      const n = parseInt(src, 16);
+      if (Number.isNaN(n) || n < 0 || n > 0x10ffff) return "Enter a valid code point between 0 and 1114111.";
+      let out = "";
+      for (let v = 0; v < 0x110000; v++) { if (v === n) { out = String.fromCodePoint(v); break; } if (v > n) break; }
+      return `U+${n.toString(16).toUpperCase().padStart(4, "0")}   ${out}`;
+    },
+  }),
+
+  genTool("conventional-commit", "Conventional Commit Builder", "developer", {
+    tagline: "feat, fix, chore… with scope and breaking marker.",
+    summary: "Draft a semantic-versioning commit message: type, scope, breaking-change flag and subject.",
+    keywords: ["conventional commit", "commit message", "semver commit", "git commit"],
+    worksWith: ["code", "none"],
+    options: [
+      sel("type", "Type", "feat", [["feat", "feat — new feature"], ["fix", "fix — bug fix"], ["docs", "docs"], ["style", "style"], ["refactor", "refactor"], ["test", "test"], ["chore", "chore"]]),
+      txt("scope", "Scope (optional)", ""),
+      chk("breaking", "Breaking change (!)", false),
+      txt("subject", "Subject", "add widget"),
+    ],
+    generate: (o) => {
+      const scope = String(o.scope ?? "").trim();
+      const subject = String(o.subject ?? "").trim() || "update thing";
+      const head = `${o.type}${scope ? `(${scope})` : ""}${o.breaking ? "!" : ""}`;
+      return o.breaking ? `${head}: ${subject}\n\nBREAKING CHANGE: ${subject}` : `${head}: ${subject}`;
+    },
+  }),
+
+  genTool("curl-generator", "cURL Generator", "developer", {
+    tagline: "Turn method, URL and fields into a copy-paste curl command.",
+    summary: "Build a cURL command with method, URL, headers and body from simple inputs.",
+    keywords: ["curl generator", "curl command", "api request", "rest client"],
+    worksWith: ["code", "none"],
+    options: [
+      sel("method", "Method", "GET", [["get", "GET"], ["post", "POST"], ["put", "PUT"], ["patch", "PATCH"], ["delete", "DELETE"]]),
+      txt("url", "URL", "https://api.example.com/users"),
+      area("headers", "Headers (one per line: Name: value)", ""),
+      txt("body", "Body", ""),
+    ],
+    generate: (o) => {
+      const url = String(o.url ?? "").trim();
+      const headers = String(o.headers ?? "").trim();
+      const body = String(o.body ?? "").trim();
+      let cmd = `curl -X ${o.method} '${url}'`;
+      if (headers) cmd += ` \\\n  -H "${headers.replace(/\n/g, "\n  -H \"")}"`;
+      if (body) cmd += ` \\\n  -d '${body.replace(/'/g, "%27")}'`;
+      return cmd;
+    },
+  }),
+
+  genTool("css-blob-generator", "CSS Blob Generator", "developer", {
+    tagline: "A random, useless but valid CSS blob.",
+    summary: "Generate a big random block of CSS custom properties, keyframes and rules — perfect for stress-testing.",
+    keywords: ["css blob", "css random", "css stress test", "css playground"],
+    worksWith: ["code", "none"],
+    options: [num("rules", "Rules", 12, { min: 1, max: 60 }), num("props", "Custom properties", 10, { min: 0, max: 40 })],
+    generate: (o) => {
+      const props = Array.from({ length: Number(o.props) }, (_, i) => `--r${i}-${Math.random().toString(36).slice(2, 8)}: hsl(${Math.floor(Math.random() * 360)} 70% 55%)`).join(";\n  ");
+      const rules = Array.from({ length: Number(o.rules) }, () => `.blob-${Math.floor(Math.random() * 1e6)} { animation: blob ${(1 + Math.random() * 4).toFixed(2)}s ease-in-out infinite; background: hsl(${Math.floor(Math.random() * 360)} 80% 60%); border-radius: ${Math.floor(Math.random() * 100)}px; } @keyframes blob { 0%,100% { transform: translate(${(Math.random() * 40 - 20).toFixed(1)}px, ${(Math.random() * 40 - 20).toFixed(1)}px) scale(${(0.8 + Math.random() * 0.4).toFixed(2)}); } 50% { transform: translate(${(Math.random() * 40 - 20).toFixed(1)}px, ${(Math.random() * 40 - 20).toFixed(1)}px) scale(${(1.2 + Math.random() * 0.4).toFixed(2)}); } }`).join("\n");
+      return `:root {\n  ${props};\n}\n${rules}`;
+    },
+  }),
+
+  genTool("css-button-generator", "CSS Button Generator", "developer", {
+    tagline: "A styled, copy-paste button in one shot.",
+    summary: "Generate a modern CSS button with variant, size and colour options.",
+    keywords: ["css button", "button generator", "css design", "css component"],
+    worksWith: ["code", "color", "none"],
+    options: [colorOpt("bg", "Background", "#ff4d00"), num("size", "Height (px)", 44, { min: 32, max: 72 }), sel("variant", "Variant", "solid", [["solid", "Solid"], ["outline", "Outline"], ["ghost", "Ghost"]])],
+    generate: (o) => `button {\n  appearance: none;\n  border: ${o.variant === "outline" ? `1.5px solid ${o.bg}` : "none"};\n  cursor: pointer;\n  font: inherit;\n  height: ${o.size}px;\n  padding: 0 ${o.size / 2}px;\n  border-radius: 10px;\n  background: ${o.variant === "solid" ? o.bg : "transparent"};\n  color: ${o.variant === "solid" ? "#ffffff" : o.bg};\n  font-weight: 600;\n  letter-spacing: 0.02em;\n}\nbutton:hover { filter: brightness(1.08); }\nbutton:active { transform: translateY(1px); }`,
+  }),
+
+  genTool("css-noise-generator", "CSS Noise Generator", "developer", {
+    tagline: "A fractal-noise background as a data URI.",
+    summary: "Generate a procedural CSS noise texture background with the SVG fractalNoise filter.",
+    keywords: ["css noise", "css texture", "noise background", "css art"],
+    worksWith: ["code", "color", "none"],
+    options: [num("opacity", "Opacity %", 30, { min: 5, max: 100 })],
+    generate: (o) => {
+      const op = Math.max(0.05, Math.min(1, Number(o.opacity ?? 30) / 100));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2"/></filter><rect width="256" height="256" filter="url(%23n)" opacity="${op.toFixed(2)}"/></svg>`;
+      const data = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+      return `background-image: url("${data}");\nbackground-size: cover;`;
+    },
+  }),
+
+  genTool("css-pattern-generator", "CSS Pattern Generator", "developer", {
+    tagline: "Seamless repeating CSS background patterns.",
+    summary: "Generate repeating CSS background patterns from dots, stripes, grid, waves or checkerboard.",
+    keywords: ["css pattern", "css background", "pattern generator", "css texture"],
+    worksWith: ["code", "color", "none"],
+    options: [sel("kind", "Pattern", "dots", [["dots", "Dots"], ["stripes", "Stripes"], ["grid", "Grid"], ["waves", "Waves"], ["checker", "Checker"]]), num("size", "Tile size (px)", 24, { min: 8, max: 200 })],
+    generate: (o) => {
+      const size = Number(o.size) || 24;
+      let bg = "";
+      if (o.kind === "dots") bg = `radial-gradient(#ff4d00 1.2px, transparent 1.2px)`;
+      else if (o.kind === "stripes") bg = `repeating-linear-gradient(45deg, #ff4d00 0 2px, transparent 2px ${size * 2}px)`;
+      else if (o.kind === "grid") bg = `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${size}px 100% / ${size}px ${size}px`;
+      else if (o.kind === "waves") bg = `repeating-radial-gradient(circle at 50% 50%, transparent 0 ${size / 2}px, #ff4d00 ${size / 2}px ${size}px)`;
+      else bg = `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${size * 2}px 100% / ${size * 2}px ${size * 2}px`;
+      const sizeVal = o.kind === "waves" ? size : o.kind === "grid" || o.kind === "checker" ? (o.kind === "grid" ? size : size * 2) : o.kind === "stripes" ? size * 2 : size;
+      const image = o.kind === "dots" ? `radial-gradient(#ff4d00 1.2px, transparent 1.2px) ${sizeVal}px ${sizeVal}px / ${sizeVal}px ${sizeVal}px no-repeat` : o.kind === "stripes" ? `repeating-linear-gradient(45deg, #ff4d00 0 2px, transparent 2px ${sizeVal * 2}px) ${sizeVal * 2}px 100% / ${sizeVal * 2}px 100% no-repeat` : o.kind === "grid" ? `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${sizeVal}px 100% / ${sizeVal}px ${sizeVal}px no-repeat` : o.kind === "waves" ? `repeating-radial-gradient(circle at 50% 50%, transparent 0 ${sizeVal / 2}px, #ff4d00 ${sizeVal / 2}px ${sizeVal}px) ${sizeVal}px} ${sizeVal}px / ${sizeVal}px ${sizeVal}px no-repeat` : `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${sizeVal * 2}px 100% / ${sizeVal * 2}px ${sizeVal * 2}px no-repeat`;
+      return `background-color: #0a0a0b;\nbackground-image: ${image};`;
+    },
+  }),
+
+  genTool("jwt-inspect", "JWT Inspector", "developer", {
+    tagline: "Decode a JWT header and payload.",
+    summary: "Paste a JSON Web Token and pretty-print its header and payload. Verification stays your job.",
+    keywords: ["jwt decoder", "jwt inspect", "jwt debugger", "token decoder", "jwt"],
+    worksWith: ["code", "none"],
+    options: [txt("jwt", "JSON Web Token", "")],
+    generate: (o) => {
+      const parts = String(o.jwt ?? "").split(".");
+      if (parts.length !== 3) return "A JWT has three dot-separated parts: header.payload.signature.";
+      const b64 = (s: string) => {
+        const pad = "=".repeat((4 - (s.length % 4)) % 4);
+        const json = decodeURIComponent(
+          atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad)
+            .split("")
+            .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+            .join(""),
+        );
+        return JSON.parse(json);
+      };
+      const decoded = { header: b64(parts[0]), payload: b64(parts[1]) };
+      return `Header & payload decoded:\n\n${JSON.stringify(decoded, null, 2)}`;
+    },
+  }),
+
+  genTool("jwt-generator", "JWT Generator", "developer", {
+    tagline: "Hand-craft an unsigned JWT.",
+    summary: "Build a JSON Web Token from a header and payload you paste, with base64url encoding.",
+    keywords: ["jwt generator", "jwt builder", "token generator", "jwt"],
+    worksWith: ["code", "none"],
+    options: [txt("header", "Header JSON", "{\"alg\":\"HS256\",\"typ\":\"JWT\"}"), txt("payload", "Payload JSON", "{\"sub\":\"123\",\"name\":\"Ada\"}")],
+    generate: (o) => {
+      const b64url = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const header = String(o.header || "{}");
+      const payload = String(o.payload || "{}");
+      const h = b64url(header);
+      const p = b64url(payload);
+      return [`${h}.${p}.`, `${h}.${p}.signature`].join(".");
+    },
+  }),
+
+  genTool("http-client-generator", "HTTP Client Generator", "developer", {
+    tagline: "Turn an API call into ready-to-paste code.",
+    summary: "Generate fetch (or axios) client code from method, URL, headers and body.",
+    keywords: ["http client", "api client", "fetch generator", "axios", "http generator"],
+    worksWith: ["code", "none"],
+    options: [sel("method", "Method", "GET", [["get", "GET"], ["post", "POST"], ["put", "PUT"], ["patch", "PATCH"], ["delete", "DELETE"]]), txt("url", "URL", "https://api.example.com/users"), area("headers", "Headers (one per line: Name: value)", ""), txt("body", "Body", "")],
+    generate: (o) => {
+      const url = String(o.url ?? "").trim();
+      const headers = String(o.headers ?? "").trim();
+      const body = String(o.body ?? "").trim();
+      const method = o.method || "GET";
+      const useFetch = method === "GET" || method === "DELETE";
+      const call = useFetch ? "fetch" : "axios";
+      const rawHeaders = headers ? headers.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf(":"); const k = i < 0 ? l : l.slice(0, i); const v = i < 0 ? "" : l.slice(i + 1); return [k.trim(), v.trim()] as [string, string]; }) : [];
+      const headerEntries: [string, string][] = rawHeaders.length ? rawHeaders : [["Content-Type", "application/json"]];
+      const headerLines = headerEntries.map(([k, v]) => `    "${k}": "${v}"`).join(",\n");
+      const hasBody = body.trim().length > 0;
+      const snippet = useFetch
+        ? `const res = await fetch("${url}", {\n  method: "${method}",\n  headers: {\n${headerLines},\n  },${hasBody ? `\n  body: JSON.stringify(${body}),` : ""}\n});`
+        : `const res = await axios({\n  method: "${method}",\n  url: "${url}",\n  headers: {\n${headerLines},\n  },${hasBody ? `\n  data: ${body},` : ""}\n});`;
+      return snippet;
+    },
   }),
 ];

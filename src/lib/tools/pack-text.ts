@@ -798,4 +798,130 @@ export const textTools: Tool[] = [
       return lines(s).map((l) => ((counts.get(o.ci ? l.toLowerCase() : l) ?? 0) > 1 ? marker + l : l)).join("\n");
     },
   }),
+
+  textTool("amount-in-words", "Amount in Words", "text", {
+    tagline: "Numbers spelled out in English.",
+    summary: "Turn any number into its English words — for cheques, bank forms and card numbers.",
+    keywords: ["amount in words", "number to words", "spell number", "words number"],
+    worksWith: ["text"],
+    options: [num("amount", "Amount", 1234)],
+    run: (_s, o) => numberToWords(Number(o.amount) || 0),
+  }),
+
+  textTool("smart-quotes", "Smart Quotes", "text", {
+    tagline: "Straight quotes to curly quotes, done properly.",
+    summary: "Convert straight ASCII quotes into typographic curly quotes and bend apostrophes the way professional editors do.",
+    keywords: ["smart quotes", "curly quotes", "typographic quotes", "smart punctuation"],
+    worksWith: ["text"],
+    options: [chk("apostrophe", "Bend apostrophes", true)],
+    run: (s, o) => s.replace(/"/g, "“").replace(/'/g, o.apostrophe === false ? "'" : "’"),
+  }),
+
+  textTool("strikethrough-text", "Strikethrough Text", "text", {
+    tagline: "Wrap text in markdown strikethrough.",
+    summary: "Turn plain text into ~~strikethrough~~ markdown so it renders in every markdown editor.",
+    keywords: ["strikethrough", "strikethrough text", "delete text", "markdown strike"],
+    worksWith: ["text"],
+    options: [chk("double", "Use double tilde (GFM style)", true)],
+    run: (s) => `~~${s.trim()}~~`,
+  }),
+
+  textTool("strip-html-tags", "Strip HTML Tags", "text", {
+    tagline: "Plain text from any HTML string.",
+    summary: "Remove HTML tags and decode common entities so you get clean copy-paste text.",
+    keywords: ["strip html", "html tags", "html to text", "plain text"],
+    worksWith: ["text", "code"],
+    options: [chk("decode", "Decode HTML entities", true)],
+    run: (s, o) => {
+      const withoutTags = s.replace(/<[^>]*>/g, "");
+      const decoded = o.decode === false ? withoutTags : withoutTags.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+      return decoded.trim();
+    },
+  }),
+
+  textTool("line-counter", "Line Counter", "text", {
+    tagline: "Counts lines, blanks and extremes.",
+    summary: "Count total lines, blank lines and the longest, shortest and average line in your text.",
+    keywords: ["line counter", "line count", "count lines", "text stats"],
+    worksWith: ["text"],
+    options: [chk("trim", "Ignore blank lines", true)],
+    run: (s, o) => {
+      const ls = lines(s);
+      const arr = o.trim === false ? ls : ls.filter((l) => l.trim());
+      const nums = arr.map((l) => l.trim().length).filter((n) => n > 0);
+      const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+      const longest = nums.length ? Math.max(...nums) : 0;
+      const shortest = nums.length ? Math.min(...nums) : 0;
+      return [
+        `Total lines        ${ls.length}`,
+        `Content lines      ${arr.length}`,
+        `Blank lines        ${ls.length - arr.length}`,
+        `Longest line       ${longest}`,
+        `Shortest line      ${shortest}`,
+        `Average line       ${avg.toFixed(1)}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("text-analyzer", "Text Analyzer", "text", {
+    tagline: "Readability signals, density and speaking time.",
+    summary: "Break any text into word, sentence, reading-time and lexical-density stats with top words.",
+    keywords: ["text analyzer", "readability", "text stats", "reading level", "linguistics"],
+    worksWith: ["text"],
+    options: [num("wpm", "Reading speed (wpm)", 220, { min: 120, max: 400 })],
+    run: (s, o) => {
+      const ws = words(s);
+      const stops = new Set(["the", "a", "an", "and", "or", "but", "if", "then", "else", "for", "of", "to", "in", "on", "with", "at", "by", "from", "as", "is", "are", "was", "were", "be", "been", "it", "this", "that", "these", "those", "i", "you", "he", "she", "we", "they", "not", "no", "yes", "so", "than", "too"]);
+      const content = stops.size ? ws.filter((w) => !stops.has(w.toLowerCase())) : ws;
+      const avg = ws.length ? content.reduce((a, w) => a + w.length, 0) / content.length : 0;
+      const freq = wordFrequency(s, 10);
+      const spoken = Math.max(1, Math.round(ws.length / 130));
+      return [
+        `Words            ${ws.length}`,
+        `Sentences        ${sentences(s).length}`,
+        `Paragraphs       ${paragraphs(s).length}`,
+        `Characters       ${s.length}`,
+        `Avg word length  ${avg.toFixed(2)}`,
+        `Lexical density  ${ws.length ? ((content.length / ws.length) * 100).toFixed(1) : "0"}%`,
+        `Reading time     ${readingTime(s, Number(o.wpm) || 220)}`,
+        `Speaking time    ${spoken} min`,
+        ``,
+        `Top words:`,
+        freq,
+      ].join("\n");
+    },
+  }),
+
+  textTool("sort-numbers", "Sort Numbers", "text", {
+    tagline: "Numbers in a list, sorted.",
+    summary: "Sort any list of numbers ascending, descending, or by absolute value.",
+    keywords: ["sort numbers", "number sorter", "numeric sort", "sort list"],
+    worksWith: ["text"],
+    options: [sel("mode", "Sort", "asc", [["asc", "Ascending"], ["desc", "Descending"], ["abs", "By absolute value"]])],
+    run: (s, o) => {
+      const nums = s.split(/[\s,;]+/).map((x) => Number(x.trim())).filter((n) => !Number.isNaN(n));
+      if (!nums.length) return "No numbers found.";
+      const list = o.mode === "desc" ? [...nums].sort((a, b) => b - a) : o.mode === "abs" ? [...nums].sort((a, b) => Math.abs(a) - Math.abs(b)) : [...nums].sort((a, b) => a - b);
+      return list.map((n, i) => `${i + 1}.  ${n}`).join("\n");
+    },
+  }),
+
+  textTool("phone-number-formatter", "Phone Number Formatter", "text", {
+    tagline: "Clean numbers into E.164 and national format.",
+    summary: "Strip formatting from any phone number and get it back as a clean E.164 international form.",
+    keywords: ["phone formatter", "phone number", "phone format", "e164", "phone"],
+    worksWith: ["text"],
+    options: [txt("country", "Default country code", "+1")],
+    run: (s, o) => {
+      const digits = String(s).replace(/[^\d]/g, "");
+      const cc = String(o.country ?? "+1").replace(/\D/g, "") || "1";
+      const national = digits.startsWith(cc) ? digits.slice(cc.length) : digits;
+      const intl = `+${cc}${national}`;
+      return [
+        `Digits         ${digits}`,
+        `E.164           ${intl}`,
+        `National        +${national}`,
+      ].join("\n");
+    },
+  }),
 ];

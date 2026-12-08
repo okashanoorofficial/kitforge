@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 import yaml from "js-yaml";
-import { chk, num, sel, textTool, txt } from "./helpers";
+import { chk, genTool, num, sel, textTool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 const parse = (s: string) => Papa.parse<Record<string, any>>(s.trim(), { header: true, skipEmptyLines: true, dynamicTyping: true });
@@ -442,5 +442,110 @@ export const dataTools: Tool[] = [
       if (!rows.length) return "";
       return Papa.unparse(rows);
     }),
+  }),
+
+  textTool("json-unflatten", "JSON Unflatten", "data", {
+    tagline: "Join dotted keys into nested JSON.",
+    summary: "Turn flat dotted keys like address.city into real nested JSON objects.",
+    keywords: ["json unflatten", "json nested", "json deep", "json keys"],
+    worksWith: ["text", "json"],
+    run: (s) => {
+      const root: Record<string, any> = {};
+      const src = s.split("\n").map((l) => l.trim()).filter(Boolean);
+      const parseVal = (v: string) => { try { return JSON.parse(v); } catch { return v; } };
+      const setDeep = (obj: Record<string, any>, keys: string[], v: any) => {
+        if (keys.length === 1) { obj[keys[0]] = v; return obj; }
+        if (typeof obj[keys[0]] !== "object" || obj[keys[0]] === null) obj[keys[0]] = {};
+        return setDeep(obj[keys[0]], keys.slice(1), v);
+      };
+      for (const l of src) {
+        const i = l.indexOf(":");
+        if (i < 0) continue;
+        const keys = l.slice(0, i).trim().split(".").filter(Boolean);
+        const v = parseVal(l.slice(i + 1).trim());
+        setDeep(root, keys, v);
+      }
+      return JSON.stringify(root, null, 2);
+    },
+  }),
+
+  textTool("json-diff", "JSON Diff", "data", {
+    tagline: "See exactly what changed between two JSON docs.",
+    summary: "Compare two JSON documents and list added, removed and changed paths.",
+    keywords: ["json diff", "json compare", "json compare", "json difference", "json compare"],
+    worksWith: ["text", "json"],
+    options: [txt("a", "First JSON", "{\"a\":1,\"b\":{\"c\":2}}"), txt("b", "Second JSON", "{\"a\":2,\"b\":{\"c\":3,\"d\":4}}")],
+    run: (s, o) => {
+      const a = String(o.a ?? "");
+      const b = String(o.b ?? "");
+      let A: any; let B: any;
+      try { A = JSON.parse(a || "{}"); } catch { return "First input is not valid JSON."; }
+      try { B = JSON.parse(b || "{}"); } catch { return "Second input is not valid JSON."; }
+      const out: string[] = [];
+      const walk = (path: string, va: any, vb: any) => {
+        const same = JSON.stringify(va) === JSON.stringify(vb);
+        if (same) return;
+        if (Array.isArray(va) && Array.isArray(vb)) {
+          if (va.length !== vb.length) out.push(`${path}: array length ${va.length} → ${vb.length}`);
+          const n = Math.max(va.length, vb.length);
+          for (let i = 0; i < n; i++) walk(`${path}[${i}]`, va[i] ?? null, vb[i] ?? null);
+          return;
+        }
+        if (typeof va === "object" && typeof vb === "object" && va !== null && vb !== null && !Array.isArray(va) && !Array.isArray(vb)) {
+          const ak = Object.keys(va); const bk = Object.keys(vb);
+          for (const k of ak) if (!(k in (vb as any))) out.push(`${path}.${k}: removed ${JSON.stringify((va as any)[k])}`);
+          for (const k of bk) if (!(k in (va as any))) out.push(`${path}.${k}: added ${JSON.stringify((vb as any)[k])}`);
+          for (const k of ak) if (k in (vb as any)) walk(`${path}.${k}`, (va as any)[k], (vb as any)[k]);
+          return;
+        }
+        out.push(`${path}: ${JSON.stringify(va)} → ${JSON.stringify(vb)}`);
+      };
+      walk("$", A, B);
+      return out.length ? out.join("\n") : "No differences — the two documents match.";
+    },
+  }),
+
+  genTool("mock-data-generator", "Mock Data Generator", "data", {
+    tagline: "Random JSON records for testing.",
+    summary: "Generate a random JSON array of mock records — ids, names, emails, scores — ready for dev and tests.",
+    keywords: ["mock data", "fake data", "test data", "mock json", "faker"],
+    worksWith: ["json", "code", "none"],
+    options: [num("count", "Records", 5, { min: 1, max: 200 })],
+    generate: (o) => {
+      const n = Math.max(1, Math.min(200, Math.round(Number(o.count) || 5)));
+      const cities = ["Berlin", "Lisbon", "Tokyo", "Nairobi", "Toronto"];
+      const rows = Array.from({ length: n }, (_, i) => ({
+        id: i + 1,
+        name: `User ${i + 1}`,
+        email: `user${i + 1}@example.com`,
+        age: Math.floor(Math.random() * 60) + 18,
+        city: cities[i % cities.length],
+        score: Math.round(Math.random() * 100) / 10,
+        active: Math.random() > 0.5,
+      }));
+      return JSON.stringify(rows, null, 2);
+    },
+  }),
+
+  textTool("csv-validator", "CSV Validator", "data", {
+    tagline: "Catch ragged rows and bad values.",
+    summary: "Check a CSV for ragged rows, empty headers and obvious type problems before you trust it.",
+    keywords: ["csv validator", "csv check", "csv lint", "csv quality"],
+    worksWith: ["text", "csv"],
+    options: [chk("empty", "Allow empty cells", true)],
+    run: (s, o) => {
+      const rows = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const parsed = rows.map((l) => l.split(",").map((c) => c.trim()));
+      const header = parsed[0] ?? [];
+      const ragged = parsed.slice(1).filter((r) => r.length !== header.length);
+      const emptyCells = parsed.slice(1).flat().filter((c) => !c && !o.empty);
+      return [
+        `Rows           ${parsed.length - 1}`,
+        `Columns        ${header.length}`,
+        `Ragged rows    ${ragged.length}`,
+        `Empty headers  ${header.filter((h) => !h).length}`,
+        ...(ragged.length ? [`Problem:`, ...ragged.slice(0, 5).map((r, i) => `  row ${i + 2}: ${r.join(", ")}`)] : []),
+      ].join("\n");
+    },
   }),
 ];

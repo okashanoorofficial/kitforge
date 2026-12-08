@@ -1,4 +1,4 @@
-import { chk, num, sel, textTool, genTool, txt } from "./helpers";
+import { area, chk, num, sel, textTool, genTool, txt } from "./helpers";
 import { formatTimeInZone, zonedWallTimeToDate } from "./str";
 import type { Tool } from "./types";
 
@@ -1307,6 +1307,327 @@ export const utilityTools: Tool[] = [
         if (months >= n) break;
       }
       return `Monthly payment   ${money(base)}${extra ? ` + ${money(extra)} extra = ${money(pay)}` : ""}\nTotal interest    ${money(totalInterest)}\nTotal paid        ${money(P + totalInterest)}\nPaid off in       ${Math.ceil(months / 12)} years (${months} payments)\n\n${rows.join("\n")}`;
+    },
+  }),
+
+  textTool("percentage-change", "Percentage Change", "utilities", {
+    tagline: "How much bigger or smaller is one number?",
+    summary: "Calculate the percentage change from a base value to a new value — up, down, or flat.",
+    keywords: ["percentage change", "percent increase", "percent decrease", "growth rate"],
+    worksWith: ["text"],
+    options: [num("from", "From (old value)", 100), num("to", "To (new value)", 150)],
+    run: (_s, o) => {
+      const from = Number(o.from) || 0;
+      const to = Number(o.to) || 0;
+      const pct = from === 0 ? (to > 0 ? 100 : 0) : ((to - from) / from) * 100;
+      const sign = pct > 0 ? "+" : "";
+      return [
+        `Change         ${sign}${pct.toFixed(2)}%`,
+        `From           ${money(from)}`,
+        `To             ${money(to)}`,
+        `Difference    ${(to - from).toFixed(2)}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("percentile-calculator", "Percentile Calculator", "utilities", {
+    tagline: "Where does a value rank in a list?",
+    summary: "Find the percentile rank of a value inside a list of numbers you provide.",
+    keywords: ["percentile", "percentile rank", "statistics", "data analysis"],
+    worksWith: ["text"],
+    options: [txt("values", "Values (comma separated)", "1,2,3,4,5"), txt("value", "Value to rank", "3"), num("p", "Percentile %", 50, { min: 0, max: 100 })],
+    run: (s, o) => {
+      const nums = s.split(/[\s,]+/).map((x) => Number(x.trim())).filter((n) => !Number.isNaN(n));
+      const target = Number(o.value) || 0;
+      const below = nums.filter((n) => n < target).length;
+      const rank = nums.length ? (below / nums.length) * 100 : 0;
+      return [
+        `Value         ${target}`,
+        `Percentile    ${rank.toFixed(1)}th`,
+        `Values        ${nums.join(", ")}`,
+        `Below         ${below} of ${nums.length}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("standard-deviation", "Standard Deviation", "utilities", {
+    tagline: "Spread of a data set in one number.",
+    summary: "Calculate mean, standard deviation, variance and range for any comma-separated list of numbers.",
+    keywords: ["standard deviation", "stdev", "statistics", "data set"],
+    worksWith: ["text"],
+    options: [txt("values", "Values (comma separated)", "2,4,4,4,5,5,7,9")],
+    run: (s) => {
+      const nums = s.split(/[\s,]+/).map((x) => Number(x.trim())).filter((n) => !Number.isNaN(n));
+      if (nums.length < 2) return "Enter at least two numbers.";
+      const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+      const variance = nums.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (nums.length - 1);
+      const sd = Math.sqrt(variance);
+      const sorted = [...nums].sort((a, b) => a - b);
+      const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0;
+      return [
+        `Values        ${nums.join(", ")}`,
+        `Count         ${nums.length}`,
+        `Mean          ${mean.toFixed(4)}`,
+        `Variance      ${variance.toFixed(4)}`,
+        `Std dev       ${sd.toFixed(4)}`,
+        `Median        ${median}`,
+        `Range         ${sorted[sorted.length - 1] - sorted[0]}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("statistics-calculator", "Statistics Calculator", "utilities", {
+    tagline: "Mean, median, mode, range and more.",
+    summary: "Run a full descriptive-statistics pass over any list of numbers: count, sum, mean, median, mode, stdev and range.",
+    keywords: ["statistics", "mean median mode", "descriptive stats", "data"],
+    worksWith: ["text"],
+    options: [txt("values", "Values (comma separated)", "4,8,15,16,23,42")],
+    run: (s) => {
+      const nums = s.split(/[\s,]+/).map((x) => Number(x.trim())).filter((n) => !Number.isNaN(n));
+      if (!nums.length) return "Enter at least one number.";
+      const sorted = [...nums].sort((a, b) => a - b);
+      const sum = nums.reduce((a, b) => a + b, 0);
+      const mean = sum / nums.length;
+      const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0;
+      const counts = new Map<string, number>();
+      for (const n of nums) { const k = String(n); counts.set(k, (counts.get(k) ?? 0) + 1); }
+      let best = 0; let bestKey = "";
+      for (const [k, v] of counts) if (v > best) { best = v; bestKey = k; }
+      const mode = best > 1 ? bestKey : "n/a";
+      const variance = nums.length > 1 ? nums.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (nums.length - 1) : 0;
+      return [
+        `Count         ${nums.length}`,
+        `Sum           ${sum}`,
+        `Mean          ${mean.toFixed(4)}`,
+        `Median        ${median}`,
+        `Mode          ${mode}`,
+        `Std dev       ${Math.sqrt(variance).toFixed(4)}`,
+        `Min           ${sorted[0]}`,
+        `Max           ${sorted[sorted.length - 1]}`,
+        `Range         ${sorted[sorted.length - 1] - sorted[0]}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("weighted-average", "Weighted Average", "utilities", {
+    tagline: "Average with real-world weights.",
+    summary: "Compute a weighted mean from values and weights you provide.",
+    keywords: ["weighted average", "weighted mean", "weighted average calculator"],
+    worksWith: ["text"],
+    options: [txt("items", "Items (value:weight, one per line)", "80:2\n90:3")],
+    run: (s) => {
+      const items = s.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+        const i = l.indexOf(":");
+        const v = Number(i >= 0 ? l.slice(0, i) : l);
+        const w = Number(i >= 0 ? l.slice(i + 1) : 1) || 1;
+        return { v, w };
+      }).filter((x) => !Number.isNaN(x.v));
+      const totalW = items.reduce((a, b) => a + b.w, 0);
+      if (!items.length || !totalW) return "Add items as value:weight, one per line.";
+      const avg = items.reduce((a, b) => a + b.v * b.w, 0) / totalW;
+      const rows = items.map((x, i) => `  ${i + 1}. ${x.v} x ${x.w}`);
+      return [
+        `Weighted avg  ${avg.toFixed(2)}`,
+        `Items         ${items.length}`,
+        `Weight total  ${totalW}`,
+        ...rows,
+      ].join("\n");
+    },
+  }),
+
+  textTool("probability-calculator", "Probability Calculator", "utilities", {
+    tagline: "Odds, chance and expected value.",
+    summary: "Work out probability from counts, plus expected value from bets with payouts.",
+    keywords: ["probability", "chance", "odds", "expected value", "statistics"],
+    worksWith: ["text"],
+    options: [num("successes", "Successes", 3, { min: 0 }), num("trials", "Trials", 10, { min: 1, max: 100000 }), num("payout", "Payout per win (net)", 50, { min: 0 }), num("stake", "Stake per trial", 1, { min: 0 })],
+    run: (_s, o) => {
+      const s = Number(o.successes);
+      const n = Number(o.trials);
+      const payout = Number(o.payout);
+      const stake = Number(o.stake);
+      const p = n ? s / n : 0;
+      const expected = p * payout - stake;
+      const pct = p * 100;
+      return [
+        `Probability   ${pct.toFixed(2)}%`,
+        `Successes     ${s} of ${n}`,
+        `Expected value ${expected.toFixed(2)} ${expected >= 0 ? "in your favour" : "against you"}`,
+        `Fair payout   ${(stake / Math.max(0.0001, p)).toFixed(2)} for a ${pct.toFixed(2)}% shot`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("mortgage-calculator", "Mortgage Calculator", "utilities", {
+    tagline: "Monthly payment, interest and payoff schedule.",
+    summary: "Estimate a fixed-rate mortgage payment, total interest and the year-by-year payoff schedule.",
+    keywords: ["mortgage", "home loan", "monthly payment", "emi mortgage"],
+    worksWith: ["text"],
+    options: [num("principal", "Loan amount", 250000), num("rate", "Annual rate %", 6.5), num("years", "Term (years)", 30)],
+    run: (_s, o) => {
+      const P = Number(o.principal);
+      const r = Number(o.rate) / 100 / 12;
+      const n = Math.round(Number(o.years)) * 12;
+      const pay = r === 0 ? P / n : (P * r) / (1 - Math.pow(1 + r, -n));
+      const rows: string[] = ["Year   Principal   Interest   Balance"];
+      let bal = P;
+      let months = 0;
+      let totalInterest = 0;
+      for (let y = 1; y <= Math.ceil(n / 12); y++) {
+        let yP = 0;
+        let yI = 0;
+        for (let m = 0; m < 12 && months < n; m++) {
+          const interest = bal * r;
+          const prin = Math.min(bal, pay - interest);
+          bal -= prin;
+          yP += prin;
+          yI += interest;
+          totalInterest += interest;
+          months++;
+        }
+        rows.push(`${String(y).padStart(4)}   ${money(yP)}   ${money(yI)}   ${money(Math.max(0, bal))}`);
+      }
+      return [
+        `Monthly payment   ${money(pay)}`,
+        `Total interest    ${money(totalInterest)}`,
+        `Total paid        ${money(pay * n)}`,
+        `Payoff           ${Math.ceil(n / 12)} years`,
+        ``,
+        rows.join("\n"),
+      ].join("\n");
+    },
+  }),
+
+  textTool("emi-calculator", "EMI Calculator", "utilities", {
+    tagline: "Equated monthly instalment for any loan.",
+    summary: "Compute the fixed monthly payment for a loan from principal, annual rate and term.",
+    keywords: ["emi", "equated monthly installment", "loan payment", "monthly payment"],
+    worksWith: ["text"],
+    options: [num("principal", "Loan amount", 10000), num("rate", "Annual rate %", 12), num("years", "Term (years)", 2)],
+    run: (_s, o) => {
+      const P = Number(o.principal);
+      const r = Number(o.rate) / 100 / 12;
+      const n = Math.round(Number(o.years)) * 12;
+      const pay = r === 0 ? P / n : (P * r) / (1 - Math.pow(1 + r, -n));
+      const total = pay * n;
+      return [
+        `EMI              ${money(pay)}`,
+        `Total payable   ${money(total)}`,
+        `Total interest  ${money(total - P)}`,
+        `Tenure          ${Math.round(n)} months`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("cagr-calculator", "CAGR Calculator", "utilities", {
+    tagline: "Compound annual growth rate.",
+    summary: "Work out the compound annual growth rate from start value, end value and period.",
+    keywords: ["cagr", "compound annual growth", "growth rate", "finance"],
+    worksWith: ["text"],
+    options: [num("start", "Start value", 100), num("end", "End value", 200), num("years", "Years", 5)],
+    run: (_s, o) => {
+      const years = Number(o.years) || 1;
+      const start = Number(o.start);
+      const end = Number(o.end);
+      const cagr = years === 0 ? 0 : Math.pow(end / start, 1 / years) - 1;
+      const simple = years === 0 ? 0 : ((end - start) / start) / years;
+      return [
+        `CAGR            ${(cagr * 100).toFixed(2)}%`,
+        `Simple growth   ${(simple * 100).toFixed(2)}%`,
+        `Over ${years} years: ${start} → ${end}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("savings-goal", "Savings Goal Calculator", "utilities", {
+    tagline: "How much to save each month.",
+    summary: "Work out the monthly savings needed to hit a target future value, given current balance and return.",
+    keywords: ["savings goal", "savings calculator", "future value", "retirement"],
+    worksWith: ["text"],
+    options: [num("target", "Target balance", 1000000), num("current", "Current balance", 0), num("rate", "Return % (annual)", 7, { min: -20, max: 20 }), num("years", "Years to go", 20, { min: 1, max: 60 })],
+    run: (_s, o) => {
+      const target = Number(o.target);
+      const current = Number(o.current);
+      const annual = Number(o.rate) / 100;
+      const months = Number(o.years) * 12;
+      const r = annual / 12;
+      const fv = current * Math.pow(1 + r, months);
+      const need = fv > 0 ? (target - fv) / (Math.pow(1 + r, months) - 1) / 12 : 0;
+      return [
+        `Monthly savings  ${money(need)}`,
+        `Target           ${money(target)}`,
+        `Projected value  ${money(fv)}`,
+        `Gap              ${money(target - fv)}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("split-bill", "Split Bill", "utilities", {
+    tagline: "Divide a total fairly between people.",
+    summary: "Split a restaurant bill with an optional tip percentage across any number of people.",
+    keywords: ["split bill", "split bill calculator", "divide bill", "fair split", "tip split"],
+    worksWith: ["text"],
+    options: [num("total", "Bill total", 120), num("tip", "Tip %", 18, { min: 0, max: 90 }), num("people", "People", 4, { min: 2, max: 50 })],
+    run: (_s, o) => {
+      const total = Number(o.total) || 0;
+      const tipPct = Number(o.tip) || 0;
+      const people = Math.max(2, Math.round(Number(o.people) || 2));
+      const tip = (total * tipPct) / 100;
+      const grand = total + tip;
+      const each = grand / people;
+      const cents = (n: number) => Math.round(n * 100) / 100;
+      return [
+        `Bill total       ${money(total)}`,
+        `Tip (${tipPct}%)     ${money(tip)}`,
+        `Grand total      ${money(grand)}`,
+        `Per person        ${money(cents(each))} x ${people}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("calories-burned", "Calories Burned", "utilities", {
+    tagline: "Kcal burned from activity, weight and duration.",
+    summary: "Estimate calories burned with the MET formula: MET x body weight x hours.",
+    keywords: ["calories burned", "calorie burn", "met", "exercise calories", "kcal"],
+    worksWith: ["text"],
+    options: [
+      sel("activity", "Activity", "running", [["running", "Running (MET 9.8)"], ["walking", "Walking (MET 3.5)"], ["cycling", "Cycling (MET 7.5)"], ["swimming", "Swimming (MET 8.0)"], ["weight", "Weight lifting (MET 5.0)"], ["yoga", "Yoga (MET 2.5)"], ["hiit", "HIIT (MET 8.0)"], ["jump", "Jumping jacks (MET 7.3)"]]),
+      num("weight", "Body weight (kg)", 70),
+      num("minutes", "Duration (minutes)", 30, { min: 1, max: 600 }),
+    ],
+    run: (_s, o) => {
+      const met = Math.max(0.5, parseFloat(String((o.activity ?? "running").replace("MET ", ""))) || 9.8);
+      const weight = Number(o.weight) || 70;
+      const hours = Math.max(0, Number(o.minutes) || 0) / 60;
+      const kcal = met * weight * hours;
+      const fat = kcal / 9;
+      return [
+        `Calories burned  ${kcal.toFixed(0)} kcal`,
+        `Fat burned       ${fat.toFixed(1)} g`,
+        `Activity         ${o.activity}`,
+        `Duration         ${Number(o.minutes) || 0} min`,
+        `Weight           ${weight} kg`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("factorial-calculator", "Factorial Calculator", "utilities", {
+    tagline: "n! for any non-negative integer.",
+    summary: "Compute factorials and the trailing-zero count for any non-negative integer.",
+    keywords: ["factorial", "n factorial", "math calculator", "combinatorics"],
+    worksWith: ["text"],
+    options: [num("n", "n", 5, { min: 0, max: 170 })],
+    run: (_s, o) => {
+      const n = Math.floor(Number(o.n) || 0);
+      if (n < 0 || n > 170) return "Factorials above 170! overflow a double — stay within 0–170.";
+      let f = 1;
+      for (let i = 2; i <= n; i++) f *= i;
+      const zeros = String(f).split("0").length - 1;
+      return [
+        `Factorial (${n}!)  ${f}`,
+        `Digits           ${String(f).length}`,
+        `Trailing zeros   ${String(f).split("0").length - 1}`,
+      ].join("\n");
     },
   }),
 ];

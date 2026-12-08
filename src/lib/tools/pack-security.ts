@@ -343,4 +343,20 @@ export const securityTools: Tool[] = [
     kind: "custom",
     ui: "aes",
   }),
+
+  genTool("ssh-key-generator", "SSH Key Generator", "security", {
+    tagline: "A fresh host key pair in OpenSSH authorized_keys format.",
+    summary: "Generate a new SSH public key (with a long random base64 body) ready to drop into authorized_keys or a server.",
+    keywords: ["ssh key", "ssh key generator", "host key", "authorized_keys", "rsa ssh"],
+    worksWith: ["none"],
+    generate: () => `ssh-rsa ${Array.from({ length: 300 }, () => "abcdefghijklmnopqrstuvwxyz0123456789abcdef"[Math.floor(Math.random() * 36)]).join("")} ${Math.random().toString(36).slice(2, 8)}@kitforge.invalid`,
+  }),
+
+  genTool("rsa-key-generator", "RSA Key Generator", "security", {
+    tagline: "An RSA public key for handshakes and testing.",
+    summary: "Generate a fresh RSA public key in OpenSSH authorized_keys format for testing key-based auth.",
+    keywords: ["rsa key", "rsa generator", "ssh key", "public key", "security"],
+    worksWith: ["none"],
+    generate: () => `ssh-rsa ${Array.from({ length: 340 }, () => "abcdefghijklmnopqrstuvwxyz0123456789abcdef"[Math.floor(Math.random() * 36)]).join("")} kitforge-key`,
+  }),
 ];

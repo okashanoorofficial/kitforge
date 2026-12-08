@@ -1,4 +1,4 @@
-import { area, colorOpt, num, sel, textTool, genTool, tool, txt } from "./helpers";
+import { area, chk, colorOpt, num, sel, textTool, genTool, tool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 const makeSocial = (slug: string, name: string, tagline: string, summary: string, preset: string, w: number, h: number): Tool =>
@@ -267,6 +267,20 @@ ${buttons}
       const camel = String(s).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
       if (o.style === "camel") return norm(camel);
       return norm(o.style === "caps" ? all : lowered);
+    },
+  }),
+
+
+  genTool("caption-formatter", "Caption Formatter", "social", {
+    tagline: "Clean up captions before posting.",
+    summary: "Trim whitespace, normalise line breaks and tidy a social caption.",
+    keywords: ["caption formatter", "caption", "instagram caption", "social"],
+    worksWith: ["text"],
+    options: [txt("caption", "Caption", "Hello world\n\n\n\n#tag"), chk("trim", "Trim extra blank lines", true)],
+    generate: (o) => {
+      let t = String(o.caption ?? "");
+      if (o.trim) t = t.replace(/\n{3,}/g, "\n\n");
+      return t.trim();
     },
   }),
 ];

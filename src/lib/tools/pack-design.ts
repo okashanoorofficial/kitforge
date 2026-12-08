@@ -734,4 +734,58 @@ export const designTools: Tool[] = [
       return `At ${dpi} DPI, ${px} px equals ${cssPx.toFixed(2)} CSS px.`;
     },
   }),
+
+
+  genTool("text-favicon", "Text Favicon Generator", "design", {
+    tagline: "A tiny favicon from letters.",
+    summary: "Generate an SVG favicon from one or two characters and a color.",
+    keywords: ["favicon", "text favicon", "icon generator", "svg favicon"],
+    worksWith: ["code", "color"],
+    options: [txt("text", "Text (1-2 chars)", "K"), colorOpt("bg", "Background", "#ff4d00"), colorOpt("fg", "Text color", "#ffffff")],
+    generate: (o) => {
+      const t = String(o.text ?? "K").slice(0, 2).toUpperCase();
+      const bg = String(o.bg ?? "#ff4d00");
+      const fg = String(o.fg ?? "#ffffff");
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="${bg}"/>
+  <text x="32" y="38" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="${fg}" text-anchor="middle">${t}</text>
+</svg>`;
+    },
+  }),
+
+  genTool("svg-inspector", "SVG Inspector", "design", {
+    tagline: "Quick facts about an SVG.",
+    summary: "Inspect an SVG's viewBox, dimensions and element counts.",
+    keywords: ["svg inspector", "svg info", "svg", "viewbox"],
+    worksWith: ["code", "image"],
+    options: [area("svg", "SVG markup", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>')],
+    generate: (o) => {
+      const svg = String(o.svg ?? "");
+      const vb = svg.match(/viewBox=["']([^"']+)["']/i)?.[1] ?? "(none)";
+      const w = svg.match(/\bwidth=["']([^"']+)["']/i)?.[1] ?? "(none)";
+      const h = svg.match(/\bheight=["']([^"']+)["']/i)?.[1] ?? "(none)";
+      const tags = ["path","circle","rect","line","polyline","polygon","ellipse","g","text","defs","use","mask","clipPath"];
+      const counts = tags.map((t) => [t, (svg.match(new RegExp(`<${t}\\b`, "gi")) || []).length] as const).filter(([, n]) => n > 0);
+      return [`viewBox: ${vb}`, `width: ${w}`, `height: ${h}`, `size: ${svg.length} chars`, counts.length ? `elements: ${counts.map(([t,n]) => `${t}(${n})`).join(", ")}` : "elements: (none found)"].join("\n");
+    },
+  }),
+
+  genTool("svg-optimizer", "SVG Optimizer", "design", {
+    tagline: "Trim the fat from SVG markup.",
+    summary: "A lightweight SVG cleanup: remove comments, metadata, and collapse whitespace.",
+    keywords: ["svg optimizer", "svg minify", "optimize svg", "svg"],
+    worksWith: ["code", "image"],
+    options: [area("svg", "SVG markup", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n  <!-- comment -->\n  <circle cx="50" cy="50" r="40" fill="#ff4d00" />\n</svg>')],
+    generate: (o) => {
+      let s = String(o.svg ?? "");
+      const before = s.length;
+      s = s.replace(/<!--[\s\S]*?-->/g, "");
+      s = s.replace(/<metadata[\s\S]*?<\/metadata>/gi, "");
+      s = s.replace(/\s+/g, " ");
+      s = s.replace(/>\s+</g, "><");
+      s = s.trim();
+      const after = s.length;
+      return s + `\n\n<!-- ${before} -> ${after} chars (${before ? Math.round((1 - after / before) * 100) : 0}% smaller) -->`;
+    },
+  }),
 ];

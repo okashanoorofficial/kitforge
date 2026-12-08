@@ -359,4 +359,35 @@ export const securityTools: Tool[] = [
     worksWith: ["none"],
     generate: () => `ssh-rsa ${Array.from({ length: 340 }, () => "abcdefghijklmnopqrstuvwxyz0123456789abcdef"[Math.floor(Math.random() * 36)]).join("")} kitforge-key`,
   }),
+
+
+  genTool("random-hex", "Random Hex Generator", "security", {
+    tagline: "Random hex bytes for keys and tokens.",
+    summary: "Generate cryptographically random hex strings of any length.",
+    keywords: ["random hex", "hex generator", "random bytes", "token"],
+    worksWith: ["text", "none"],
+    options: [num("bytes", "Bytes", 32, { min: 1, max: 256 })],
+    generate: (o) => {
+      const n = Math.max(1, Math.min(256, Number(o.bytes) || 32));
+      const buf = new Uint8Array(n);
+      crypto.getRandomValues(buf);
+      return Array.from(buf).map((b) => b.toString(16).padStart(2, "0")).join("");
+    },
+  }),
+
+  genTool("random-base64", "Random Base64 Generator", "security", {
+    tagline: "Random base64 tokens.",
+    summary: "Generate cryptographically random base64 strings.",
+    keywords: ["random base64", "base64 token", "random token"],
+    worksWith: ["text", "none"],
+    options: [num("bytes", "Bytes", 32, { min: 1, max: 256 })],
+    generate: (o) => {
+      const n = Math.max(1, Math.min(256, Number(o.bytes) || 32));
+      const buf = new Uint8Array(n);
+      crypto.getRandomValues(buf);
+      let bin = "";
+      for (const b of buf) bin += String.fromCharCode(b);
+      return btoa(bin);
+    },
+  }),
 ];

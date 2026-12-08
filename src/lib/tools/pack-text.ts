@@ -1179,4 +1179,106 @@ export const textTools: Tool[] = [
       });
     },
   }),
+
+
+  textTool("camel-case", "camelCase Converter", "text", {
+    tagline: "words to camelCase.",
+    summary: "Convert text into camelCase for variables and properties.",
+    keywords: ["camelcase", "camel case", "case converter"],
+    worksWith: ["text", "code"],
+    run: (s) => {
+      const parts = String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean);
+      return parts.map((p, i) => i === 0 ? p.toLowerCase() : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join("");
+    },
+  }),
+
+  textTool("snake-case", "snake_case Converter", "text", {
+    tagline: "Words to snake_case.",
+    summary: "Convert text into snake_case for identifiers and filenames.",
+    keywords: ["snake case", "snake_case", "case converter"],
+    worksWith: ["text", "code"],
+    run: (s) => String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) => p.toLowerCase()).join("_"),
+  }),
+
+  textTool("pascal-case", "PascalCase Converter", "text", {
+    tagline: "Words to PascalCase.",
+    summary: "Convert text into PascalCase for class and type names.",
+    keywords: ["pascal case", "PascalCase", "case converter"],
+    worksWith: ["text", "code"],
+    run: (s) => String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(""),
+  }),
+
+  textTool("title-case-converter", "Title Case Converter", "text", {
+    tagline: "Capitalize Every Important Word.",
+    summary: "Convert text to Title Case for headings and titles.",
+    keywords: ["title case", "capitalize", "headline case"],
+    worksWith: ["text"],
+    run: (s) => String(s ?? "").replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()),
+  }),
+
+  textTool("sentence-case", "Sentence case Converter", "text", {
+    tagline: "Capitalize the first letter of each sentence.",
+    summary: "Convert text to sentence case.",
+    keywords: ["sentence case", "capitalize sentence"],
+    worksWith: ["text"],
+    run: (s) => String(s ?? "").toLowerCase().replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g, (m) => m.toUpperCase()),
+  }),
+
+  textTool("constant-case", "CONSTANT_CASE Converter", "text", {
+    tagline: "WORDS_TO_CONSTANT_CASE.",
+    summary: "Convert text into CONSTANT_CASE for env vars and constants.",
+    keywords: ["constant case", "screaming snake", "upper snake"],
+    worksWith: ["text", "code"],
+    run: (s) => String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) => p.toUpperCase()).join("_"),
+  }),
+
+  textTool("dot-case", "dot.case Converter", "text", {
+    tagline: "words.to.dot.case.",
+    summary: "Convert text into dot.case.",
+    keywords: ["dot case", "dot.case"],
+    worksWith: ["text", "code"],
+    run: (s) => String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) => p.toLowerCase()).join("."),
+  }),
+
+  textTool("path-case", "path/case Converter", "text", {
+    tagline: "words/to/path/case.",
+    summary: "Convert text into path/case.",
+    keywords: ["path case", "slash case"],
+    worksWith: ["text", "code"],
+    run: (s) => String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) => p.toLowerCase()).join("/"),
+  }),
+
+  textTool("line-break-formatter", "Line Break Formatter", "text", {
+    tagline: "Control line breaks in text.",
+    summary: "Remove line breaks, add them after sentences, or normalise them.",
+    keywords: ["line break", "remove line breaks", "format lines"],
+    worksWith: ["text"],
+    options: [sel("mode", "Mode", "remove", [["remove", "Remove line breaks"], ["sentence", "Break after sentences"], ["collapse", "Collapse to single spaces"]])],
+    run: (s, o) => {
+      const t = String(s ?? "");
+      if (o.mode === "sentence") return t.replace(/([.!?])\s+/g, "$1\n").trim();
+      if (o.mode === "collapse") return t.replace(/\s+/g, " ").trim();
+      return t.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+    },
+  }),
+
+  textTool("thread-splitter", "Thread Splitter", "text", {
+    tagline: "Split long text into thread-sized chunks.",
+    summary: "Break a long post into numbered chunks that fit a character limit.",
+    keywords: ["thread splitter", "twitter thread", "split text", "thread"],
+    worksWith: ["text"],
+    options: [num("limit", "Characters per chunk", 280, { min: 50, max: 2000 })],
+    run: (s, o) => {
+      const limit = Math.max(50, Number(o.limit) || 280);
+      const words = String(s ?? "").trim().split(/\s+/).filter(Boolean);
+      const chunks: string[] = [];
+      let cur = "";
+      for (const w of words) {
+        const next = cur ? cur + " " + w : w;
+        if (next.length > limit && cur) { chunks.push(cur); cur = w; } else cur = next;
+      }
+      if (cur) chunks.push(cur);
+      return chunks.map((c, i) => `${i + 1}/${chunks.length}\n${c}`).join("\n\n");
+    },
+  }),
 ];

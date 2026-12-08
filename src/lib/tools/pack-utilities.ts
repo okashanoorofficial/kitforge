@@ -2210,4 +2210,35 @@ export const utilityTools: Tool[] = [
       return [`Resolution     ${w} × ${h}`, `Aspect ratio   ${w / g}:${h / g}`, `Megapixels     ${mp.toFixed(2)} MP`, `Total pixels   ${(w * h).toLocaleString()}`].join("\n");
     },
   }),
+
+
+  genTool("time-calculator", "Time Calculator", "utilities", {
+    tagline: "Add and subtract hours and minutes.",
+    summary: "Add or subtract two time durations (HH:MM:SS).",
+    keywords: ["time calculator", "add time", "subtract time", "hours minutes"],
+    worksWith: ["text"],
+    options: [txt("a", "Time A (HH:MM:SS)", "01:30:00"), txt("b", "Time B (HH:MM:SS)", "00:45:30"), sel("op", "Operation", "add", [["add", "Add"], ["sub", "Subtract"]])],
+    generate: (o) => {
+      const parse = (t: string) => { const p = t.trim().split(":").map(Number); return (p[0]||0)*3600 + (p[1]||0)*60 + (p[2]||0); };
+      const fmt = (s: number) => { const sign = s < 0 ? "-" : ""; s = Math.abs(s); const h = Math.floor(s/3600); const m = Math.floor((s%3600)/60); const sec = s%60; return `${sign}${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(sec).padStart(2,"0")}`; };
+      const a = parse(String(o.a ?? "0"));
+      const b = parse(String(o.b ?? "0"));
+      const r = o.op === "sub" ? a - b : a + b;
+      return fmt(r);
+    },
+  }),
+
+  genTool("add-days", "Add Days Calculator", "utilities", {
+    tagline: "Date plus N days.",
+    summary: "Find the date N days from a start date.",
+    keywords: ["add days", "date plus days", "days from date"],
+    worksWith: ["text"],
+    options: [txt("date", "Start date (YYYY-MM-DD)", "2026-12-08"), num("days", "Days", 90)],
+    generate: (o) => {
+      const d = new Date(String(o.date) + "T00:00:00Z");
+      if (isNaN(d.getTime())) return "Invalid date. Use YYYY-MM-DD.";
+      d.setUTCDate(d.getUTCDate() + Number(o.days || 0));
+      return d.toISOString().slice(0, 10);
+    },
+  }),
 ];

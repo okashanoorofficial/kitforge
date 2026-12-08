@@ -2102,4 +2102,115 @@ export const developerTools: Tool[] = [
       } catch (e) { return "Invalid regex: " + (e as Error).message; }
     },
   }),
+
+
+  genTool("hex-encoder", "Hex Encoder", "developer", {
+    tagline: "Text to hexadecimal.",
+    summary: "Encode text as a hex string.",
+    keywords: ["hex encode", "hex encoder", "text to hex"],
+    worksWith: ["text", "code"],
+    options: [txt("text", "Text", "Hello")],
+    generate: (o) => Array.from(new TextEncoder().encode(String(o.text ?? ""))).map((b) => b.toString(16).padStart(2, "0")).join(""),
+  }),
+
+  genTool("hex-decoder", "Hex Decoder", "developer", {
+    tagline: "Hexadecimal back to text.",
+    summary: "Decode a hex string into UTF-8 text.",
+    keywords: ["hex decode", "hex decoder", "hex to text"],
+    worksWith: ["text", "code"],
+    options: [txt("hex", "Hex string", "48656c6c6f")],
+    generate: (o) => {
+      const clean = String(o.hex ?? "").replace(/[^0-9a-fA-F]/g, "");
+      const bytes = new Uint8Array(clean.match(/.{1,2}/g)?.map((h) => parseInt(h, 16)) ?? []);
+      return new TextDecoder().decode(bytes);
+    },
+  }),
+
+  genTool("octal-converter", "Octal Converter", "developer", {
+    tagline: "Convert numbers to and from octal.",
+    summary: "Convert between octal, decimal and text representations.",
+    keywords: ["octal", "octal converter", "base 8"],
+    worksWith: ["text", "code"],
+    options: [txt("value", "Value", "755"), sel("mode", "Mode", "oct-to-dec", [["oct-to-dec", "Octal → Decimal"], ["dec-to-oct", "Decimal → Octal"]])],
+    generate: (o) => {
+      const v = String(o.value ?? "").trim();
+      if (o.mode === "dec-to-oct") return (parseInt(v, 10) >>> 0).toString(8);
+      return String(parseInt(v, 8));
+    },
+  }),
+
+  genTool("ip-converter", "IP Converter", "developer", {
+    tagline: "IP address to decimal and back.",
+    summary: "Convert IPv4 addresses between dotted notation and decimal integer.",
+    keywords: ["ip converter", "ip to decimal", "decimal to ip", "ipv4"],
+    worksWith: ["text", "code"],
+    options: [txt("value", "IP or decimal", "192.168.1.1"), sel("mode", "Mode", "ip-to-dec", [["ip-to-dec", "IP → Decimal"], ["dec-to-ip", "Decimal → IP"]])],
+    generate: (o) => {
+      const v = String(o.value ?? "").trim();
+      if (o.mode === "dec-to-ip") {
+        const n = Number(v) >>> 0;
+        return [24, 16, 8, 0].map((s) => (n >> s) & 255).join(".");
+      }
+      const parts = v.split(".").map((x) => Number(x));
+      if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) return "Invalid IPv4 address.";
+      return String(((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]);
+    },
+  }),
+
+  genTool("viewport-calculator", "Viewport Calculator", "developer", {
+    tagline: "Pixels to vw/vh units.",
+    summary: "Convert pixel values to viewport units for responsive layouts.",
+    keywords: ["viewport", "vw", "vh", "responsive", "css units"],
+    worksWith: ["code", "none"],
+    options: [num("px", "Pixels", 320, { min: 0 }), num("viewport", "Viewport size (px)", 1440, { min: 1 })],
+    generate: (o) => {
+      const px = Number(o.px) || 0;
+      const vp = Number(o.viewport) || 1;
+      return `${px}px at ${vp}px viewport = ${((px / vp) * 100).toFixed(4)}vw`;
+    },
+  }),
+
+  genTool("grid-calculator", "Grid Calculator", "developer", {
+    tagline: "Column widths for a grid.",
+    summary: "Calculate column widths and gutters for a CSS grid layout.",
+    keywords: ["grid calculator", "css grid", "columns", "gutter"],
+    worksWith: ["code", "none"],
+    options: [num("container", "Container width (px)", 1200, { min: 1 }), num("columns", "Columns", 12, { min: 1, max: 24 }), num("gutter", "Gutter (px)", 24, { min: 0 })],
+    generate: (o) => {
+      const c = Number(o.container) || 1200;
+      const cols = Math.max(1, Number(o.columns) || 12);
+      const g = Number(o.gutter) || 0;
+      const col = (c - g * (cols - 1)) / cols;
+      return [`Container: ${c}px`, `Columns: ${cols}`, `Gutter: ${g}px`, `Column width: ${col.toFixed(2)}px`].join("\n");
+    },
+  }),
+
+  genTool("golden-ratio", "Golden Ratio Calculator", "developer", {
+    tagline: "Phi-based sizes for harmonious layouts.",
+    summary: "Calculate golden ratio sizes from a base value.",
+    keywords: ["golden ratio", "phi", "design ratio", "1.618"],
+    worksWith: ["code", "none"],
+    options: [num("base", "Base size", 16, { min: 1 })],
+    generate: (o) => {
+      const b = Number(o.base) || 16;
+      const phi = 1.61803398875;
+      const up = [1,2,3,4,5].map((i) => (b * Math.pow(phi, i)).toFixed(2));
+      const down = [1,2,3].map((i) => (b / Math.pow(phi, i)).toFixed(2));
+      return [`Base: ${b}`, `Larger: ${up.join(", ")}`, `Smaller: ${down.join(", ")}`, `Phi: ${phi}`].join("\n");
+    },
+  }),
+
+  genTool("clamp-generator", "CSS Clamp Generator", "developer", {
+    tagline: "Fluid values with clamp().",
+    summary: "Generate a CSS clamp() value for fluid sizing between min and max viewport widths.",
+    keywords: ["clamp", "css clamp", "fluid size", "responsive"],
+    worksWith: ["code", "none"],
+    options: [num("minSize", "Min size (px)", 16, { min: 0 }), num("maxSize", "Max size (px)", 32, { min: 0 }), num("minVw", "Min viewport (px)", 320, { min: 1 }), num("maxVw", "Max viewport (px)", 1200, { min: 1 })],
+    generate: (o) => {
+      const minS = Number(o.minSize), maxS = Number(o.maxSize), minV = Number(o.minVw), maxV = Number(o.maxVw);
+      const slope = (maxS - minS) / (maxV - minV);
+      const y = minS - slope * minV;
+      return `clamp(${minS}px, ${y.toFixed(4)}px + ${(slope * 100).toFixed(4)}vw, ${maxS}px)`;
+    },
+  }),
 ];

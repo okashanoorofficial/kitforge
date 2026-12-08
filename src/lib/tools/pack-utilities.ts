@@ -1927,4 +1927,106 @@ export const utilityTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+
+  genTool("ratio-calculator", "Ratio Calculator", "utilities", {
+    tagline: "Simplify ratios and percentages.",
+    summary: "Work out the simplest form of a ratio and the percentage it represents.",
+    keywords: ["ratio", "ratio calculator", "proportion", "math", "percentage"],
+    worksWith: ["text"],
+    options: [num("a", "First number", 2, { min: 0 }), num("b", "Second number", 3, { min: 0 })],
+    generate: (o) => {
+      const a = Number(o.a) || 0;
+      const b = Number(o.b) || 1;
+      const gcd = (x: number, y: number): number => (y === 0 ? x : gcd(y, x % y));
+      const gg = gcd(a, b) || 1;
+      const simplified = `${a / gg}:${b / gg}`;
+      const pct = (a / (a + b)) * 100;
+      const pct2 = (b / (a + b)) * 100;
+      return [
+        `Ratio           ${a}:${b}`,
+        `Simplified     ${simplified}`,
+        `First share    ${pct.toFixed(2)}%`,
+        `Second share   ${pct2.toFixed(2)}%`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("quadratic-solver", "Quadratic Solver", "utilities", {
+    tagline: "Solve ax squared plus bx plus c equals zero.",
+    summary: "Find the real or complex roots of a quadratic equation.",
+    keywords: ["quadratic", "quadratic solver", "math", "equation", "solver"],
+    worksWith: ["text"],
+    options: [num("a", "A (x squared)", 1), num("b", "B (x)", 0, { min: -100 }), num("c", "C", 0, { min: -100 })],
+    generate: (o) => {
+      const a = Number(o.a) || 0;
+      const b = Number(o.b) || 0;
+      const c = Number(o.c) || 0;
+      if (!a) return "That is a linear equation, not a quadratic.";
+      const disc = b * b - 4 * a * c;
+      if (disc < 0) {
+        const real = (-b / (2 * a)).toFixed(6);
+        const imag = (Math.sqrt(-disc) / (2 * a)).toFixed(6);
+        return [
+          `Equation       ${a}x^2 + ${b}x + ${c} = 0`,
+          `Discriminant   ${disc}`,
+          `Root one       ${real} + ${imag}i`,
+          `Root two       ${real} - ${imag}i`,
+        ].join("\n");
+      }
+      const r1 = (-b + Math.sqrt(disc)) / (2 * a);
+      const r2 = (-b - Math.sqrt(disc)) / (2 * a);
+      return [
+        `Equation       ${a}x^2 + ${b}x + ${c} = 0`,
+        `Discriminant   ${disc}`,
+        `Root one       ${r1}`,
+        `Root two       ${r2}`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("rule-of-72", "Rule of 72", "utilities", {
+    tagline: "How fast does money double?",
+    summary: "Estimate how many years it takes an investment to double at a given return.",
+    keywords: ["rule of 72", "doubling time", "investment", "interest", "money"],
+    worksWith: ["text"],
+    options: [num("rate", "Annual return percent", 8, { min: 0, max: 90 })],
+    generate: (o) => {
+      const r = Number(o.rate) || 1;
+      return `At ${r}% per year, money doubles in about ${(72 / r).toFixed(1)} years.`;
+    },
+  }),
+
+  genTool("bytes-converter", "Bytes Converter", "utilities", {
+    tagline: "B, KB, MB, GB, TB and beyond.",
+    summary: "Convert between bytes and the standard binary or decimal units.",
+    keywords: ["bytes", "byte converter", "b", "kb", "mb", "gb", "tb", "file size"],
+    worksWith: ["text", "file"],
+    options: [num("value", "Value", 1024, { min: 0 }), txt("from", "From (b, kb, mb, gb, tb)", "b"), txt("to", "To (b, kb, mb, gb, tb)", "kb")],
+    generate: (o) => {
+      const factors: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4, k: 1000, m: 1000 ** 2, g: 1000 ** 3 };
+      const f = factors[String(o.from ?? "").trim().toLowerCase()] ?? 1;
+      const t = factors[String(o.to ?? "").trim().toLowerCase()] ?? 1024;
+      const v = Number(o.value) || 0;
+      const outVal = (v * f) / t;
+      return `${v} ${String(o.from)} = ${outVal} ${String(o.to)}`;
+    },
+  }),
+
+  genTool("unit-converter", "Unit Converter", "utilities", {
+    tagline: "Length, mass, volume and more in one place.",
+    summary: "Convert between common units of measurement.",
+    keywords: ["unit converter", "unit conversion", "length", "kg", "lb", "mile", "km"],
+    worksWith: ["text"],
+    options: [txt("from", "From unit", "mile"), txt("to", "To unit", "km"), txt("value", "Value", "5")],
+    generate: (o) => {
+      const pairs: Record<string, number> = { mile: 1609.344, km: 1000, meter: 1, m: 1, cm: 0.01, in: 0.0254, ft: 0.3048, yd: 0.9144, kg: 1, g: 0.001, lb: 0.453592, oz: 0.0283495, l: 1, ml: 0.001, gal: 3.78541, qt: 0.946353 };
+      const f = pairs[String(o.from ?? "").trim().toLowerCase()];
+      const t = pairs[String(o.to ?? "").trim().toLowerCase()];
+      const v = Number(o.value) || 0;
+      if (!f || !t) return `Unknown unit. Try: ${Object.keys(pairs).join(", ")}`;
+      const outVal = (v * f) / t;
+      return `${v} ${String(o.from)} = ${outVal} ${String(o.to)}`;
+    },
+  }),
 ];

@@ -1882,4 +1882,130 @@ export const developerTools: Tool[] = [
       return utf8b64(t);
     },
   }),
+
+
+  textTool("diff-checker", "Diff Checker", "developer", {
+    tagline: "Compare two blocks of text.",
+    summary: "Line-by-line diff between two texts with additions and removals.",
+    keywords: ["diff", "diff checker", "compare text", "text diff", "compare"],
+    worksWith: ["text"],
+    options: [txt("a", "Text A", "const a = 1;\nconsole.log(a);"), txt("b", "Text B", "const a = 2;\nconsole.log(a);")],
+    run: (s, o) => {
+      const a = String(o.a ?? s ?? "").split("\n");
+      const b = String(o.b ?? "").split("\n");
+      const dp: number[][] = [];
+      for (let i = 0; i <= a.length; i++) dp.push(new Array(b.length + 1).fill(0));
+      for (let i = a.length - 1; i >= 0; i--) {
+        for (let j = b.length - 1; j >= 0; j--) {
+          dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        }
+      }
+      const out: string[] = [];
+      let i = 0;
+      let j = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) { out.push(`  ${a[i]}`); i++; j++; }
+        else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push(`- ${a[i]}`); i++; }
+        else { out.push(`+ ${b[j]}`); j++; }
+      }
+      while (i < a.length) out.push(`- ${a[i]}`);
+      while (j < b.length) out.push(`+ ${b[j]}`);
+      return out.join("\n");
+    },
+  }),
+
+  genTool("semver-calculator", "SemVer Calculator", "developer", {
+    tagline: "Bump and compare versions.",
+    summary: "Increment major, minor or patch of a semantic version.",
+    keywords: ["semver", "version bump", "semantic version", "semver"],
+    worksWith: ["code"],
+    options: [txt("version", "Version", "1.2.3"), sel("bump", "Bump", "patch", [["patch", "Patch"], ["minor", "Minor"], ["major", "Major"]])],
+    generate: (o) => {
+      const m = String(o.version ?? "1.2.3").match(/^(\d+)\.(\d+)\.(\d+)/);
+      if (!m) return "Enter a semantic version like 1.2.3.";
+      const major = Number(m[1]);
+      const minor = Number(m[2]);
+      const patch = Number(m[3]);
+      const bump = String(o.bump ?? "patch");
+      let next: string;
+      if (bump === "major") next = `${major + 1}.0.0`;
+      else if (bump === "minor") next = `${major}.${minor + 1}.0`;
+      else next = `${major}.${minor}.${patch + 1}`;
+      return [
+        `Original version   ${m[0]}`,
+        `Bump type          ${bump}`,
+        `Next version       ${next}`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("gitignore-generator", "Gitignore Generator", "developer", {
+    tagline: "A .gitignore for your stack.",
+    summary: "Generate a .gitignore from the frameworks and tools you use.",
+    keywords: ["gitignore", "git ignore", "gitignore generator", "repo"],
+    worksWith: ["code"],
+    options: [
+      chk("node", "Node / npm"),
+      chk("vite", "Vite"),
+      chk("react", "React"),
+      chk("nextjs", "Next.js"),
+      chk("python", "Python"),
+      chk("django", "Django"),
+      chk("express", "Express"),
+      chk("rust", "Rust"),
+      chk("go", "Go"),
+    ],
+    generate: (o) => {
+      const g: string[] = [];
+      if (o.node) g.push("node_modules/", "npm-debug.log*", ".env", ".env.local");
+      if (o.vite) g.push("dist/", ".vite/");
+      if (o.react) g.push("build/", "dist/", "coverage/");
+      if (o.nextjs) g.push(".next/", "out/", "node_modules/", ".env*.local");
+      if (o.python) g.push("__pycache__/", "*.pyc", ".venv/", "venv/");
+      if (o.django) g.push("__pycache__/", "*.pyc", "db.sqlite3", ".env");
+      if (o.express) g.push("node_modules/", "dist/");
+      if (o.rust) g.push("target/");
+      if (o.go) g.push("bin/", "vendor/");
+      return g.length ? g.join("\n") : "# Nothing selected - add a framework or tool.";
+    },
+  }),
+
+  genTool("url-encoder", "URL Encoder", "developer", {
+    tagline: "Percent-encode a string for URLs.",
+    summary: "Encode text into URL percent-encoding, or decode it back.",
+    keywords: ["url encode", "url encoder", "percent encode", "encode url"],
+    worksWith: ["code"],
+    options: [txt("text", "Text", "hello world & more"), sel("mode", "Mode", "encode", [["encode", "Encode"], ["decode", "Decode"]])],
+    generate: (o) => {
+      const t = String(o.text ?? "");
+      if (String(o.mode) === "decode") {
+        try { return decodeURIComponent(t); } catch { return "That string is not valid percent-encoding."; }
+      }
+      let out = "";
+      for (const ch of t) {
+        const c = ch.codePointAt(0) ?? 0;
+        const safe = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 45 || c === 46 || c === 95 || c === 126;
+        out += safe ? ch : "%" + c.toString(16).toUpperCase().padStart(2, "0");
+      }
+      return out;
+    },
+  }),
+
+  genTool("url-decoder", "URL Decoder", "developer", {
+    tagline: "Decode percent-encoding in URLs.",
+    summary: "Turn percent-encoded text or query strings back into readable text.",
+    keywords: ["url decode", "url decoder", "percent decode", "urldecode", "query string"],
+    worksWith: ["code"],
+    options: [txt("text", "Text or query string", "hello%20world%26more")],
+    generate: (o) => {
+      const t = String(o.text ?? "");
+      if (t.includes("=") && !t.includes("%3D")) {
+        const qs = t.replace(/^[?#]?/, "");
+        const out: string[] = [];
+        for (const [k, v] of new URLSearchParams(qs).entries()) out.push(`${k}=${v}`);
+        return out.join("&");
+      }
+      try { return decodeURIComponent(t); } catch { return "That string is not valid percent-encoding."; }
+    },
+  }),
 ];

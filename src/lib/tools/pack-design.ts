@@ -672,4 +672,66 @@ export const designTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+
+  genTool("responsive-font-calculator", "Responsive Font Calculator", "design", {
+    tagline: "Fluid type with clamp().",
+    summary: "Generate a fluid font size using clamp() for mobile, tablet and desktop.",
+    keywords: ["responsive font", "clamp", "fluid type", "typography", "font size"],
+    worksWith: ["code", "color"],
+    options: [num("mobile", "Mobile px", 16, { min: 10, max: 32 }), num("tablet", "Tablet px", 18, { min: 12, max: 40 }), num("desktop", "Desktop px", 22, { min: 14, max: 72 })],
+    generate: (o) => {
+      const m = Number(o.mobile) || 16;
+      const d = Number(o.desktop) || 22;
+      const pref = m + ((d - m) * 0.5);
+      return `font-size: clamp(${m}px, ${pref.toFixed(2)}px, ${d}px);`;
+    },
+  }),
+
+  genTool("spacing-calculator", "Spacing Calculator", "design", {
+    tagline: "Build a spacing scale.",
+    summary: "Generate a spacing scale as CSS custom properties.",
+    keywords: ["spacing", "spacing scale", "css", "design", "margin"],
+    worksWith: ["code", "color"],
+    options: [num("base", "Base size (px)", 4, { min: 2, max: 16 })],
+    generate: (o) => {
+      const b = Number(o.base) || 4;
+      const steps = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48];
+      const vars = steps.map((s) => `  --space-${s}: ${b * s}px;`).join("\n");
+      const usage = steps.slice(0, 6).map((s) => `  margin: var(--space-${s}); /* ${b * s}px */`).join("\n");
+      return `:root {\n${vars}\n}\n\n${usage}`;
+    },
+  }),
+
+  genTool("font-inspector", "Font Inspector", "design", {
+    tagline: "Font shorthand in CSS.",
+    summary: "Build a CSS font shorthand declaration from family, weight and size.",
+    keywords: ["font", "font inspector", "css font", "typography"],
+    worksWith: ["code", "color"],
+    options: [txt("family", "Font family", "Inter Tight"), txt("weight", "Weight", "500"), num("size", "Size (px)", 16, { min: 8, max: 200 })],
+    generate: (o) => {
+      const family = String(o.family ?? "Inter Tight");
+      const weight = String(o.weight ?? "400");
+      const size = Number(o.size) || 16;
+      return [
+        `font-family: "${family}", system-ui, sans-serif;`,
+        `font-size: ${size}px;`,
+        `font-weight: ${weight};`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("dpi-calculator", "DPI Calculator", "design", {
+    tagline: "Dots per inch, simply.",
+    summary: "Convert between CSS pixels and physical DPI.",
+    keywords: ["dpi", "dots per inch", "resolution", "retina", "screen"],
+    worksWith: ["code", "color"],
+    options: [num("px", "Pixels", 1920, { min: 1, max: 10000 }), num("dpi", "DPI", 72, { min: 72, max: 2000 })],
+    generate: (o) => {
+      const px = Number(o.px) || 0;
+      const dpi = Number(o.dpi) || 72;
+      const cssPx = (px * 96) / dpi;
+      return `At ${dpi} DPI, ${px} px equals ${cssPx.toFixed(2)} CSS px.`;
+    },
+  }),
 ];

@@ -1016,4 +1016,96 @@ export const textTools: Tool[] = [
       ].join("\n");
     },
   }),
+
+  textTool("markdown-formatter", "Markdown Formatter", "text", {
+    tagline: "Clean, consistent Markdown.",
+    summary: "Normalise heading spacing, list markers and trailing whitespace in a Markdown document.",
+    keywords: ["markdown formatter", "markdown lint", "markdown clean", "markdown"],
+    worksWith: ["text", "code"],
+    options: [chk("lists", "Normalise list markers", true)],
+    run: (s, o) => {
+      const lines = String(s ?? "").split("\n");
+      const out: string[] = [];
+      for (const l of lines) {
+        const t = l.replace(/[ \t]+$/, "");
+        if (/^\s*[-*+]/.test(t) && o.lists) out.push(t.replace(/^(\s*)[-*+]\s+/, "$1- "));
+        else out.push(t);
+      }
+      let text = out.join("\n");
+      if (text && !text.endsWith("\n")) text += "\n";
+      return text;
+    },
+  }),
+
+  textTool("sentence-counter", "Sentence Counter", "text", {
+    tagline: "Count sentences in a text.",
+    summary: "Count sentences, words and characters in a block of text.",
+    keywords: ["sentence counter", "sentence count", "sentences", "text stats"],
+    worksWith: ["text"],
+    run: (s) => {
+      const t = String(s ?? "").trim();
+      if (!t) return "Nothing to count.";
+      const sents = t.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+      const words = t.split(/\s+/).filter(Boolean).length;
+      const chars = t.replace(/\s/g, "").length;
+      return [
+        `Sentences     ${sents.length}`,
+        `Words          ${words}`,
+        `Characters     ${chars}`,
+      ].join("\n");
+    },
+  }),
+
+  textTool("paragraph-counter", "Paragraph Counter", "text", {
+    tagline: "Count paragraphs in a text.",
+    summary: "Count blocks of text separated by one or more blank lines.",
+    keywords: ["paragraph counter", "paragraph count", "paragraphs", "text stats"],
+    worksWith: ["text"],
+    run: (s) => {
+      const paras = String(s ?? "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+      const words = String(s ?? "").split(/\s+/).filter(Boolean).length;
+      const chars = String(s ?? "").replace(/\s/g, "").length;
+      return [
+        `Paragraphs     ${paras.length}`,
+        `Words          ${words}`,
+        `Characters     ${chars}`,
+      ].join("\n");
+    },
+  }),
+
+  genTool("bold-text-generator", "Bold Text Generator", "text", {
+    tagline: "Wrap text in Markdown bold.",
+    summary: "Turn any phrase into bold Markdown text with double asterisks.",
+    keywords: ["bold text", "markdown bold", "bold"],
+    worksWith: ["text", "code"],
+    options: [txt("text", "Text", "Ship it")],
+    generate: (o) => `**${String(o.text ?? "")}**`,
+  }),
+
+  genTool("upside-down-text", "Upside Down Text Generator", "text", {
+    tagline: "Flip text upside down.",
+    summary: "Reverse a string character by character for upside down reads.",
+    keywords: ["upside down", "flip text", "mirror text", "reversed"],
+    worksWith: ["text"],
+    options: [txt("text", "Text", "hello")],
+    generate: (o) => String(o.text ?? "").split("").reverse().join(""),
+  }),
+
+  genTool("small-caps-text", "Small Caps Text Generator", "text", {
+    tagline: "Small caps for headings.",
+    summary: "Convert text into Unicode small capital letter forms.",
+    keywords: ["small caps", "smallcaps", "small cap text", "uppercase"],
+    worksWith: ["text"],
+    options: [txt("text", "Text", "the quick brown fox")],
+    generate: (o) => {
+      const t = String(o.text ?? "");
+      const out: string[] = [];
+      for (const c of t) {
+        const code = c.codePointAt(0) ?? 0;
+        const lower = (code >= 65 && code <= 90 ? code + 32 : code);
+        out.push((lower >= 65 && lower <= 90 || lower >= 97 && lower <= 122) ? String.fromCodePoint(0x1d00 + (lower - 97)) : c);
+      }
+      return out.join("");
+    },
+  }),
 ];

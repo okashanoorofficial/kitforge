@@ -1906,4 +1906,25 @@ export const utilityTools: Tool[] = [
       return iso;
     },
   }),
+
+  textTool("proportion-calculator", "Proportion Calculator", "utilities", {
+    tagline: "Percentage part of a whole.",
+    summary: "Work out what percentage one number is of another, and convert between percentages and fractions.",
+    keywords: ["proportion", "percentage", "percent", "ratio", "math"],
+    worksWith: ["text"],
+    options: [num("part", "Part", 25, { min: 0, max: 100 }), num("whole", "Whole", 200, { min: 0, max: 100 })],
+    run: (_s, o) => {
+      const part = Number(o.part);
+      const whole = Number(o.whole);
+      const pct = whole ? (part / whole) * 100 : 0;
+      const frac = whole ? part / whole : 0;
+      return [
+        `Percentage     ${pct.toFixed(2)}%`,
+        `Fraction       ${frac.toFixed(4)}`,
+        `Part           ${part}`,
+        `Whole          ${whole}`,
+        `In other words ${part} is ${pct.toFixed(2)}% of ${whole}`,
+      ].join("\n");
+    },
+  }),
 ];

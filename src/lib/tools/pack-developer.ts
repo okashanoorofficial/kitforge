@@ -1817,4 +1817,69 @@ export const developerTools: Tool[] = [
     options: [num("px", "Pixels", 16, { min: 0, max: 200 }), num("root", "Root font size", 16, { min: 8, max: 32 })],
     generate: (o) => `1rem = ${o.root}px\n\n${Number(o.px)}px = ${(Number(o.px) / Number(o.root)).toFixed(4)}rem`,
   }),
+
+  genTool("semver-parser", "SemVer Parser", "developer", {
+    tagline: "Break a version string into numbers.",
+    summary: "Split semantic versions into major, minor, patch, pre-release and build metadata.",
+    keywords: ["semver", "version parser", "semver parser", "semver"],
+    worksWith: ["code", "none"],
+    options: [txt("version", "Version", "1.2.3-beta.1+build.5")],
+    generate: (o) => {
+      const v = String(o.version ?? "1.2.3");
+      const m = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?/);
+      if (!m) return "That does not look like a semantic version.";
+      const out = [
+        `Major          ${m[1]}`,
+        `Minor          ${m[2]}`,
+        `Patch          ${m[3]}`,
+      ];
+      if (m[4]) out.push(`Pre-release     ${m[4]}`);
+      if (m[5]) out.push(`Build metadata  ${m[5]}`);
+      return out.join("\n");
+    },
+  }),
+
+  genTool("slug-generator", "Slug Generator", "developer", {
+    tagline: "Turn any phrase into a URL slug.",
+    summary: "Convert a title or phrase into a lowercase, hyphenated URL slug.",
+    keywords: ["slug", "slugify", "url slug", "url friendly", "kebab"],
+    worksWith: ["text", "code"],
+    options: [txt("text", "Text", "Hello World: A Guide!"), sel("sep", "Separator", "-", [["-", "Hyphen"], ["_", "Underscore"], ["dot", "Dot"]])],
+    generate: (o) => {
+      const sep = String(o.sep ?? "-");
+      const s = String(o.text ?? "").toLowerCase().trim().replace(/['"]/g, "").replace(/[^a-z0-9]+/g, sep).replace(new RegExp(`${sep}+`, "g"), sep).replace(new RegExp(`^${sep}|${sep}$`, "g"), "");
+      return s;
+    },
+  }),
+
+  genTool("unicode-converter", "Unicode Converter", "developer", {
+    tagline: "Code points to characters and back.",
+    summary: "Convert text into Unicode code points or escape sequences like u00e9.",
+    keywords: ["unicode", "codepoint", "code point", "escape", "unicode converter"],
+    worksWith: ["text", "code"],
+    options: [txt("text", "Text", "héllo"), sel("mode", "Mode", "toCode", [["toCode", "Text → Code points"], ["toText", "Code points → Text"]])],
+    generate: (o) => {
+      const t = String(o.text ?? "");
+      if (o.mode === "toText") {
+        const parts = String(t).split(",").map((x) => parseInt(x.trim(), 16)).filter((n) => !Number.isNaN(n));
+        const chars = parts.map((n) => String.fromCodePoint(n));
+        return chars.join("");
+      }
+      const chars = [...t].map((c) => `U+${c.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}`);
+      return chars.join(" ");
+    },
+  }),
+
+  genTool("base64", "Base64 Encoder / Decoder", "developer", {
+    tagline: "Text to Base64 and back, UTF-8 safe.",
+    summary: "Encode any text as UTF-8 Base64 or decode a Base64 string back into text.",
+    keywords: ["base64", "base64 encode", "base64 decode", "base64 encoder"],
+    worksWith: ["text", "code"],
+    options: [sel("mode", "Mode", "encode", [["encode", "Encode"], ["decode", "Decode"]])],
+    generate: (o) => {
+      const t = String(o.text ?? "Hello Kitforge");
+      if (o.mode === "decode") return b64decode(t.trim());
+      return utf8b64(t);
+    },
+  }),
 ];

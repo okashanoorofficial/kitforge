@@ -11,7 +11,7 @@ import { getTool, liveTools, relatedTools, faqFor, stepsFor } from "@/lib/tools"
 
 export const dynamicParams = false;
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.URL ?? "http://localhost:3000";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.URL ?? "https://kitforgee.netlify.app";
 
 export function generateStaticParams() {
   return liveTools.map((t) => ({ slug: t.slug }));

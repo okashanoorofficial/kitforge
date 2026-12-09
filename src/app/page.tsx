@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight, ArrowUpRight, Keyboard, ShieldCheck, Sparkles, Wallet,
@@ -7,6 +8,10 @@ import { ToolCard } from "@/components/tool-card";
 import { Barcode, Marquee, PixelCat, PixelSquares, SectionLabel } from "@/components/motifs";
 import { categories } from "@/lib/categories";
 import { countIn, liveTools, popularTools, toolsIn } from "@/lib/tools";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default function HomePage() {
   const total = liveTools.length;

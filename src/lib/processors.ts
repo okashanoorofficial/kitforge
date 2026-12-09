@@ -1100,7 +1100,7 @@ async function processSocial(tool: string, files: File[], o: Record<string, any>
   const [pw, ph] = o.preset === "custom" ? [Number(o.width), Number(o.height)] : presets[o.preset] ?? [1080, 1080];
   const img = files[0] ? await loadImage(files[0]) : null;
   const canvas = drawTo(pw, ph, (ctx) => {
-    ctx.fillStyle = String(o.bg ?? "#ff4d00");
+    ctx.fillStyle = String(o.bg ?? "#FFB5AD");
     ctx.fillRect(0, 0, pw, ph);
     if (img) {
       const scale = o.fit === "contain" ? Math.min(pw / img.naturalWidth, ph / img.naturalHeight) : Math.max(pw / img.naturalWidth, ph / img.naturalHeight);
@@ -1443,9 +1443,9 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
     for (let i = 0; i < buffer.length; i++) mixed[i] += data[i] / buffer.numberOfChannels;
   }
   const canvas = drawTo(width, height, (ctx) => {
-    ctx.fillStyle = String(o.bg ?? "#141416");
+    ctx.fillStyle = String(o.bg ?? "#141414");
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = String(o.color ?? "#ff4d00");
+    ctx.fillStyle = String(o.color ?? "#FFB5AD");
     const per = Math.max(1, Math.floor(buffer.length / width));
     const mid = height / 2;
     for (let x = 0; x < width; x++) {

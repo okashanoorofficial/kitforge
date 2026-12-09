@@ -10,6 +10,7 @@ import { countIn, liveTools } from "@/lib/tools";
 export const metadata: Metadata = {
   title: "All tools",
   description: "Browse every Kitforge tool — images, PDFs, data, code, text, design, files and more. All free, all local.",
+  alternates: { canonical: "/tools/" },
 };
 
 export default function AllToolsPage() {

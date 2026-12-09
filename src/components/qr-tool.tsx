@@ -11,7 +11,7 @@ function escapeWifi(s: string) {
 
 export function QrTool() {
   const [mode, setMode] = useState<Mode>("url");
-  const [value, setValue] = useState("https://kitforge.netlify.app");
+  const [value, setValue] = useState("https://example.com");
   const [size, setSize] = useState(320);
   const [margin, setMargin] = useState(2);
   const [ec, setEc] = useState<"L" | "M" | "Q" | "H">("M");

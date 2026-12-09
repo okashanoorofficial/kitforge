@@ -94,7 +94,7 @@ export function FileTool({
 
   return (
     <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
-      <OptionsBar options={options} values={opts} onChange={(k, v) => setOpts((s) => ({ ...s, [k]: v }))} />
+      <OptionsBar options={options} values={opts} onChange={(k, v) => { setOpts((s) => ({ ...s, [k]: v })); setResult(null); }} />
 
       <div className="p-4 sm:p-5">
         {files.length === 0 ? (

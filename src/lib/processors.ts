@@ -99,7 +99,7 @@ async function processImage(tool: string, files: File[], o: Record<string, any>)
   if (tool === "image-metadata") {
     const img = await loadImage(files[0]);
     const W = img.naturalWidth, H = img.naturalHeight;
-    return { files: [], info: [
+    return { files: [], preview: URL.createObjectURL(files[0]), info: [
       { label: "File", value: files[0].name },
       { label: "Type", value: files[0].type || "unknown" },
       { label: "Size", value: `${(files[0].size/1024).toFixed(1)} KB` },
@@ -119,6 +119,7 @@ async function processImage(tool: string, files: File[], o: Record<string, any>)
     const g = gcd(W, H);
     return {
       files: [],
+      preview: URL.createObjectURL(files[0]),
       info: [
         { label: "File", value: files[0].name },
         { label: "Width", value: `${W} px` },
@@ -480,6 +481,89 @@ async function processImage(tool: string, files: File[], o: Record<string, any>)
 }
 
 // --- PDF ---------------------------------------------------------------------
+function decodePdfLiteral(raw: string): string {
+  return raw.replace(/\\([nrtbf()\\]|[0-7]{1,3}|.)/gs, (_m, g: string) => {
+    if (/^[0-7]{1,3}$/.test(g)) return String.fromCharCode(parseInt(g, 8));
+    switch (g) {
+      case "n": return "\n";
+      case "r": return "\r";
+      case "t": return "\t";
+      case "b": return "\b";
+      case "f": return "\f";
+      default: return g;
+    }
+  });
+}
+
+function decodePdfHex(raw: string): string {
+  const clean = raw.replace(/[^0-9a-fA-F]/g, "");
+  let out = "";
+  for (let i = 0; i + 1 < clean.length; i += 2) out += String.fromCharCode(parseInt(clean.slice(i, i + 2), 16));
+  return out;
+}
+
+/** Decode Flate-compressed content streams and pull text operators out of them. */
+async function extractPdfText(bytes: Uint8Array): Promise<string> {
+  const { unzlibSync, inflateSync } = await import("fflate");
+  const latin = new TextDecoder("windows-1252");
+  const raw = latin.decode(bytes);
+  const streams: string[] = [];
+  const marker = /stream\r?\n/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = marker.exec(raw))) {
+    const start = match.index + match[0].length;
+    const end = raw.indexOf("endstream", start);
+    if (end < 0) break;
+    const dictionary = raw.slice(Math.max(0, match.index - 500), match.index);
+    const data = bytes.subarray(start, end);
+    let decoded: Uint8Array | null = null;
+
+    if (/\/FlateDecode/.test(dictionary)) {
+      try { decoded = unzlibSync(data); } catch {
+        try { decoded = inflateSync(data); } catch { decoded = null; }
+      }
+    } else if (!/\/Filter\s*\//.test(dictionary)) {
+      decoded = data;
+    }
+
+    if (decoded) {
+      const body = latin.decode(decoded);
+      if (/\b(?:Tj|TJ|Td|TD|T\*)\b/.test(body)) streams.push(body);
+    }
+    marker.lastIndex = end + 9;
+  }
+
+  const content = streams.length ? streams.join("\n") : raw;
+  const pieces: string[] = [];
+  // A string or TJ array immediately followed by a text showing operator.
+  const show = /(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|\[(?:[^\[\]]|\((?:\\.|[^\\()])*\))*\])\s*(?:Tj|TJ|'|")/g;
+  let op: RegExpExecArray | null;
+  while ((op = show.exec(content))) {
+    const token = op[1];
+    if (token.startsWith("[")) {
+      const inner = /\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>/g;
+      let part: RegExpExecArray | null;
+      while ((part = inner.exec(token))) {
+        const p = part[0];
+        if (p.startsWith("(")) pieces.push(decodePdfLiteral(p.slice(1, -1)));
+        else pieces.push(decodePdfHex(p.slice(1, -1)));
+      }
+    } else if (token.startsWith("(")) {
+      pieces.push(decodePdfLiteral(token.slice(1, -1)));
+    } else {
+      pieces.push(decodePdfHex(token.slice(1, -1)));
+    }
+    if (pieces.length > 0) pieces.push(" ");
+  }
+
+  return pieces
+    .join("")
+    .replace(/\u0000/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function parsePages(spec: string, total: number): number[] {
   const out = new Set<number>();
   for (const part of String(spec).split(",")) {
@@ -519,10 +603,19 @@ async function processPdf(tool: string, files: File[], o: Record<string, any>): 
   }
 
   if (tool === "pdf-compare") {
-    const docB = await PDFDocument.load(await bytes(files[1] || files[0]));
+    const fileB = files[1] || files[0];
+    const docB = await PDFDocument.load(await bytes(fileB));
     const totalB = docB.getPageCount();
-    const aName = files[0].name; const bName = (files[1] || files[0]).name;
-    const aSize = files[0].size; const bSize = (files[1] || files[0]).size;
+    const [textA, textB] = await Promise.all([
+      extractPdfText(await bytes(files[0])),
+      extractPdfText(await bytes(fileB)),
+    ]);
+    const wordsA = textA ? textA.split(/\s+/).length : 0;
+    const wordsB = textB ? textB.split(/\s+/).length : 0;
+    const comparable = textA.length > 0 && textB.length > 0;
+    const sameText = comparable && textA === textB;
+    const aName = files[0].name; const bName = fileB.name;
+    const aSize = files[0].size; const bSize = fileB.size;
     return { files: [], info: [
       { label: "File A", value: aName },
       { label: "Pages A", value: String(total) },
@@ -531,20 +624,22 @@ async function processPdf(tool: string, files: File[], o: Record<string, any>): 
       { label: "Pages B", value: String(totalB) },
       { label: "Size B", value: `${(bSize/1024).toFixed(1)} KB` },
       { label: "Same page count", value: total === totalB ? "Yes" : "No" },
+      { label: "Words A / B", value: comparable ? `${wordsA} / ${wordsB}` : "No extractable text" },
+      { label: "Text content", value: comparable ? (sameText ? "Identical" : "Different") : "Could not compare (scanned or image-only PDF)" },
     ] };
   }
 
   if (tool === "pdf-word-counter") {
-    // Best-effort: extract visible text tokens from content streams
-    const raw = await files[0].text().catch(() => "");
-    const matches = raw.match(/\(([^)]{2,})\)\s*Tj/g) || [];
-    const text = matches.map((m: string) => m.replace(/^\(|\)\s*Tj$/g, "")).join(" ");
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    const text = await extractPdfText(await bytes(files[0]));
+    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+    const characters = text.replace(/\s/g, "").length;
     return { files: [], info: [
+      { label: "File", value: files[0].name },
       { label: "Pages", value: String(total) },
-      { label: "Words (extracted)", value: String(words) },
-      { label: "Characters (extracted)", value: String(text.length) },
-      { label: "Note", value: words ? "Best-effort extraction from text streams." : "No extractable text streams found (may be scanned/image PDF)." },
+      { label: "Words", value: String(words) },
+      { label: "Characters", value: String(characters) },
+      { label: "Characters (with spaces)", value: String(text.length) },
+      { label: "Extraction", value: words ? "Text streams decoded locally" : "No machine-readable text (scanned/image-only PDF)" },
     ], text: text || "" };
   }
 
@@ -808,6 +903,21 @@ async function sha(algo: "SHA-1" | "SHA-256" | "SHA-512", buf: ArrayBuffer) {
 }
 
 async function processFile(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
+  if (tool === "folder-inspector") {
+    const total = files.reduce((n, f) => n + f.size, 0);
+    return {
+      files: [],
+      info: [
+        { label: "Files", value: String(files.length) },
+        { label: "Total size", value: fmtSize(total) },
+        ...files
+          .slice()
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((f) => ({ label: f.name, value: `${fmtSize(f.size)} · ${f.type || "unknown"}` })),
+      ],
+    };
+  }
+
   if (tool === "file-hash") {
     const algo = String(o.algo ?? "SHA-256");
     const out: string[] = [];
@@ -832,15 +942,23 @@ async function processFile(tool: string, files: File[], o: Record<string, any>):
   }
 
   if (tool === "zip-browser") {
+    const { unzipSync } = await import("fflate");
     try {
-      // @ts-ignore - optional dep
-      const { default: JSZip } = await import("jszip");
-      const zip = await JSZip.loadAsync(await files[0].arrayBuffer());
-      const lines: string[] = [];
-      zip.forEach((path: string, entry: any) => { lines.push(`${entry.dir ? "dir " : "    "} ${path}`); });
-      return { files: [], text: lines.length ? lines.join("\n") : "ZIP is empty.", info: [{ label: "Entries", value: String(lines.length) }] };
+      const data = unzipSync(new Uint8Array(await files[0].arrayBuffer()));
+      const entries = Object.entries(data).filter(([name]) => !name.endsWith("/"));
+      const lines = entries.map(([name, bytes]) => `${fmtSize(bytes.length).padStart(9)}  ${name}`);
+      const total = entries.reduce((n, [, bytes]) => n + bytes.length, 0);
+      return {
+        files: [],
+        text: lines.length ? lines.join("\n") : "ZIP is empty.",
+        info: [
+          { label: "Entries", value: String(entries.length) },
+          { label: "Uncompressed", value: fmtSize(total) },
+          { label: "Archive", value: fmtSize(files[0].size) },
+        ],
+      };
     } catch {
-      return { files: [], text: "ZIP browsing needs the jszip package to be available in this build." };
+      throw new Error("That file is not a readable ZIP archive.");
     }
   }
 
@@ -974,7 +1092,7 @@ async function processZip(tool: string, files: File[], _o: Record<string, any>):
 }
 
 // --- Social ------------------------------------------------------------------
-async function processSocial(files: File[], o: Record<string, any>): Promise<ToolResult> {
+async function processSocial(tool: string, files: File[], o: Record<string, any>): Promise<ToolResult> {
   const presets: Record<string, [number, number]> = {
     "instagram-post": [1080, 1080], "instagram-story": [1080, 1920], "x-post": [1600, 900],
     "linkedin-post": [1200, 627], "youtube-thumb": [1280, 720], "og-image": [1200, 630],
@@ -1350,14 +1468,100 @@ async function processMedia(tool: string, files: File[], o: Record<string, any>)
   };
 }
 
+const FILE_TOOLS = new Set([
+  "file-inspector",
+  "file-type-detector",
+  "checksum",
+  "file-size-analyzer",
+  "zip-create",
+  "file-to-base64",
+  "checksum-compare",
+  "duplicate-finder",
+  "hex-viewer",
+  "file-hash",
+  "batch-rename",
+  "folder-inspector",
+]);
+
+const ZIP_BROWSER_TOOLS = new Set(["zip-extract", "zip-browser"]);
+
+const SOCIAL_TOOLS = new Set([
+  "social-image-maker",
+  "instagram-post",
+  "instagram-story",
+  "x-post-image",
+  "linkedin-post-image",
+  "youtube-thumbnail",
+  "og-image",
+]);
+
+const MEDIA_TOOLS = new Set([
+  "audio-info",
+  "audio-inspector",
+  "video-info",
+  "video-inspector",
+  "video-thumbnail",
+  "audio-trim",
+  "audio-trimmer",
+  "audio-waveform",
+  "audio-speed",
+  "audio-reverse",
+  "reverse-audio",
+  "audio-volume",
+  "normalize-audio",
+  "audio-normalize",
+  "stereo-to-mono",
+  "audio-mono",
+]);
+
+const IMAGE_TOOLS = new Set([
+  "image-compress",
+  "image-convert",
+  "image-resize",
+  "image-crop",
+  "image-rotate",
+  "photo-editor",
+  "grayscale-image",
+  "invert-image",
+  "sepia-filter",
+  "blur-image",
+  "pixelate-image",
+  "image-watermark",
+  "image-dimensions",
+  "remove-metadata",
+  "favicon-generator",
+  "image-split",
+  "color-extractor",
+  "image-to-base64",
+  "meme-generator",
+  "duotone-image",
+  "color-blind-simulator",
+  "sharpen-image",
+  "vignette-image",
+  "image-to-size",
+  "image-to-ascii",
+  "image-flip",
+  "image-filters",
+  "add-text-to-image",
+  "image-metadata",
+  "image-viewer",
+  "batch-images",
+  "profile-picture-maker",
+  // internal aliases
+  "flip-image",
+  "image-filter",
+  "add-caption",
+]);
+
 export async function runProcessor(tool: string, files: File[], opts: Record<string, any>): Promise<ToolResult> {
   if (tool === "images-to-pdf") return imagesToPdf(files, opts);
   if (tool.startsWith("pdf-")) return processPdf(tool, files, opts);
-  if (tool === "zip-create" || tool === "file-inspector" || tool === "file-type-detector" || tool === "checksum" || tool === "file-size-analyzer" || tool === "file-to-base64" || tool === "checksum-compare" || tool === "duplicate-finder" || tool === "hex-viewer") return processFile(tool, files, opts);
-  if (tool === "zip-extract") return processZip(tool, files, opts);
-  if (tool === "social-image-maker" || tool === "instagram-post" || tool === "instagram-story" || tool === "x-post-image" || tool === "linkedin-post-image" || tool === "youtube-thumbnail" || tool === "og-image") return processSocial(files, opts);
-  if (tool === "audio-info" || tool === "audio-inspector" || tool === "video-info" || tool === "video-inspector" || tool === "video-thumbnail" || tool === "audio-trim" || tool === "audio-trimmer" || tool === "audio-waveform" || tool === "audio-speed" || tool === "audio-reverse" || tool === "reverse-audio" || tool === "audio-volume" || tool === "normalize-audio" || tool === "audio-normalize" || tool === "stereo-to-mono" || tool === "audio-mono") return processMedia(tool, files, opts);
-  return processImage(tool, files, opts);
+  if (ZIP_BROWSER_TOOLS.has(tool)) return processZip(tool, files, opts);
+  if (FILE_TOOLS.has(tool)) return processFile(tool, files, opts);
+  if (SOCIAL_TOOLS.has(tool)) return processSocial(tool, files, opts);
+  if (MEDIA_TOOLS.has(tool)) return processMedia(tool, files, opts);
+  if (IMAGE_TOOLS.has(tool)) return processImage(tool, files, opts);
+  throw new Error(`No local processor is registered for “${tool}”.`);
 }
 
 export function downloadBlob(blob: Blob, name: string) {

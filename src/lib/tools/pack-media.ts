@@ -79,8 +79,8 @@ export const mediaTools: Tool[] = [
     [
       num("width", "Width (px)", 1200, { min: 200, max: 4000 }),
       num("height", "Height (px)", 240, { min: 60, max: 1200 }),
-      colorOpt("color", "Wave colour", "#ff4d00"),
-      colorOpt("bg", "Background", "#141416"),
+      colorOpt("color", "Wave colour", "#FFB5AD"),
+      colorOpt("bg", "Background", "#141414"),
     ],
     { output: "file", keywords: ["waveform", "audio waveform image", "sound wave picture"] },
   ),

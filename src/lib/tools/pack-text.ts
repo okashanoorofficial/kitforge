@@ -1208,14 +1208,6 @@ export const textTools: Tool[] = [
     run: (s) => String(s ?? "").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(""),
   }),
 
-  textTool("title-case-converter", "Title Case Converter", "text", {
-    tagline: "Capitalize Every Important Word.",
-    summary: "Convert text to Title Case for headings and titles.",
-    keywords: ["title case", "capitalize", "headline case"],
-    worksWith: ["text"],
-    run: (s) => String(s ?? "").replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()),
-  }),
-
   textTool("sentence-case", "Sentence case Converter", "text", {
     tagline: "Capitalize the first letter of each sentence.",
     summary: "Convert text to sentence case.",

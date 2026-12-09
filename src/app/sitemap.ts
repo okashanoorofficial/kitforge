@@ -2,7 +2,7 @@ import { categories } from "@/lib/categories";
 import { liveTools, toolsIn } from "@/lib/tools";
 import type { MetadataRoute } from "next";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kitforge.vercel.app";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kitforge.netlify.app";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

@@ -28,8 +28,8 @@ async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKe
   );
 }
 
-export function AesTool() {
-  const [mode, setMode] = useState<"encrypt" | "decrypt">("encrypt");
+export function AesTool({ initialMode = "encrypt" }: { initialMode?: "encrypt" | "decrypt" }) {
+  const [mode, setMode] = useState<"encrypt" | "decrypt">(initialMode);
   const [passphrase, setPassphrase] = useState("");
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
@@ -80,7 +80,7 @@ export function AesTool() {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-bg-2/50 px-4 py-3">
         <button onClick={() => setMode("encrypt")} data-active={mode === "encrypt"} className="chip">
           <Lock className="size-3" /> Encrypt
@@ -119,7 +119,7 @@ export function AesTool() {
           {busy ? "Working…" : mode === "encrypt" ? "Encrypt" : "Decrypt"}
         </button>
 
-        {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-400">{error}</p>}
+        {error && <p className="rounded-md border border-ink bg-accent text-black px-3 py-2 text-[13px] text-ink">{error}</p>}
 
         {output && (
           <div className="animate-fade-up">

@@ -17,10 +17,14 @@ const config: Config = {
         "ink-3": "var(--ink-3)",
         accent: "var(--accent)",
         "accent-soft": "var(--accent-soft)",
+        pink: "var(--pink)",
+        cream: "var(--cream)",
+        black: "var(--black)",
       },
       fontFamily: {
         sans: ["Inter Tight", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["Instrument Serif", "Georgia", "serif"],
+        display: ["Redaction 35", "Instrument Serif", "Georgia", "serif"],
+        serif: ["Instrument Serif", "Georgia", "serif"],
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       borderRadius: {
@@ -31,7 +35,7 @@ const config: Config = {
         xl: "18px",
         "2xl": "26px",
       },
-      maxWidth: { shell: "1240px" },
+      maxWidth: { shell: "1280px" },
       transitionTimingFunction: {
         out: "cubic-bezier(.2,.8,.2,1)",
       },
@@ -57,6 +61,7 @@ const config: Config = {
         "fade-in": "fade-in .3s ease both",
         marquee: "marquee 32s linear infinite",
         "pulse-ring": "pulse-ring 2.6s ease-out infinite",
+        "spin-slow": "spin-slow 18s linear infinite",
       },
     },
   },

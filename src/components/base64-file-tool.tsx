@@ -40,7 +40,7 @@ export function Base64FileTool() {
   const sizeApprox = valid && parsed && "b64" in parsed ? Math.floor((parsed.b64.replace(/\s/g, "").length * 3) / 4) : 0;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="space-y-4 p-4 sm:p-5">
         <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
           <label className="block">

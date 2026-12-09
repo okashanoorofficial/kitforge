@@ -2104,20 +2104,6 @@ export const utilityTools: Tool[] = [
     },
   }),
 
-  genTool("unit-price-calculator", "Unit Price Calculator", "utilities", {
-    tagline: "Which pack is actually cheaper?",
-    summary: "Compare products by price per unit to find the best value.",
-    keywords: ["unit price", "price per unit", "compare price", "value"],
-    worksWith: ["text"],
-    options: [num("priceA", "Price A", 5, { min: 0 }), num("qtyA", "Quantity A", 500, { min: 0.001 }), num("priceB", "Price B", 8, { min: 0 }), num("qtyB", "Quantity B", 1000, { min: 0.001 })],
-    generate: (o) => {
-      const a = Number(o.priceA) / Number(o.qtyA);
-      const b = Number(o.priceB) / Number(o.qtyB);
-      const better = a < b ? "A" : b < a ? "B" : "Tie";
-      return [`A: ${a.toFixed(6)} per unit`, `B: ${b.toFixed(6)} per unit`, `Better value: ${better}`].join("\n");
-    },
-  }),
-
   genTool("salary-calculator", "Salary Calculator", "utilities", {
     tagline: "Break a salary into pay periods.",
     summary: "Convert annual salary to monthly, weekly, daily and hourly amounts.",

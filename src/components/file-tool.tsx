@@ -93,7 +93,7 @@ export function FileTool({
   const isImage = accept.startsWith("image");
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <OptionsBar options={options} values={opts} onChange={(k, v) => setOpts((s) => ({ ...s, [k]: v }))} />
 
       <div className="p-4 sm:p-5">
@@ -104,18 +104,21 @@ export function FileTool({
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); add(e.dataTransfer.files); }}
-            className={`flex w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed px-6 py-14 text-center transition-colors ${
-              dragging ? "border-accent bg-accent-soft" : "border-line-strong bg-bg-2/50 hover:border-ink-3"
+            className={`flex w-full flex-col items-center justify-center gap-3 rounded-2xl border-[1.5px] border-dashed px-6 py-12 text-center transition-colors ${
+              dragging ? "border-ink bg-accent text-black" : "border-line-strong bg-bg-2/60 hover:border-ink hover:bg-accent"
             }`}
           >
-            <span className="flex size-11 items-center justify-center rounded-full border border-line bg-surface">
-              {isImage ? <ImageIcon className="size-5 text-ink-2" /> : <Upload className="size-5 text-ink-2" />}
+            <span className="flex size-12 items-center justify-center rounded-xl border-[1.5px] border-current bg-surface/70">
+              {isImage ? <ImageIcon className="size-5 text-ink-2" strokeWidth={1.5} /> : <Upload className="size-5 text-ink-2" strokeWidth={1.5} />}
             </span>
-            <span className="text-[14px] font-semibold">
-              Drop {multi ? "files" : "a file"} here, or click to browse
+            <span className="display text-[27px] leading-none">
+              Drop {multi ? "files" : "a file"} here
             </span>
-            <span className="mono text-[11px] text-ink-3">
-              {accept === "*" ? "Any file type" : accept.replace(/,/g, " · ")} · stays on your device
+            <span className="mono text-[9px] uppercase tracking-[0.12em] text-ink-3">
+              or click to browse · {accept === "*" ? "any file type" : accept.replace(/,/g, " · ")}
+            </span>
+            <span className="mono text-[8px] uppercase tracking-[0.12em] text-ink-3">
+              stays on your device
             </span>
           </button>
         ) : (
@@ -172,8 +175,8 @@ export function FileTool({
         )}
 
         {error && (
-          <p className="mt-4 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-400">
-            {error}
+          <p className="mt-4 rounded-xl border-[1.5px] border-ink bg-accent px-3 py-2.5 text-[12.5px] text-black">
+            <span className="mono mr-1.5 text-[8px] uppercase tracking-[0.12em]">Error /</span> {error}
           </p>
         )}
 
@@ -284,8 +287,8 @@ export function FileTool({
           </div>
         )}
 
-        <p className="mono mt-4 flex items-center gap-1.5 text-[10.5px] text-ink-3">
-          <span className="inline-block size-1.5 rounded-full bg-green-500" />
+        <p className="mono mt-4 flex items-center gap-1.5 text-[8.5px] uppercase tracking-[0.1em] text-ink-3">
+          <span className="inline-block size-1.5 bg-accent" />
           Runs entirely in this browser tab. Nothing is uploaded.
         </p>
       </div>

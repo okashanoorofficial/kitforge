@@ -70,7 +70,7 @@ export function ToolClient({ slug }: { slug: string }) {
     case "totp":
       return <TotpTool />;
     case "aes":
-      return <AesTool />;
+      return <AesTool initialMode={tool.slug === "decrypt-text" ? "decrypt" : "encrypt"} />;
     case "base64file":
       return <Base64FileTool />;
     default:

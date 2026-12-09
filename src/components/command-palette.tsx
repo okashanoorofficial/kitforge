@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, CornerDownLeft, Command } from "lucide-react";
-import { searchTools, popularTools } from "@/lib/tools";
+import { searchTools, popularTools, liveTools } from "@/lib/tools";
 import { categoryMap } from "@/lib/categories";
-import { CategoryIcon } from "./category-icon";
 
 export function CommandPalette({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -53,22 +52,26 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="group flex h-9 items-center gap-2 rounded-md border border-line bg-bg-2 px-2.5 text-left text-[13px] text-ink-3 transition-colors hover:border-line-strong hover:text-ink-2 sm:w-64"
+        className="group flex h-9 items-center gap-2 rounded-full border border-line-strong px-2.5 text-left text-ink-3 transition-colors hover:border-ink hover:bg-surface-2 hover:text-ink"
         aria-label="Search tools"
       >
-        <Search className="size-4 shrink-0" />
-        <span className={`flex-1 truncate ${compact ? "sr-only sm:not-sr-only" : ""}`}>Search tools…</span>
-        <kbd className="mono hidden items-center gap-0.5 rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-3 sm:flex">
-          <Command className="size-2.5" />K
+        <Search className="size-[15px] shrink-0" />
+        <span className={`mono text-[9px] uppercase tracking-[0.08em] ${compact ? "hidden xl:inline" : ""}`}>Search</span>
+        <kbd className="mono hidden items-center gap-0.5 rounded-full border border-line px-1.5 py-0.5 text-[8px] text-ink-3 lg:flex">
+          <Command className="size-2" />K
         </kbd>
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 px-3 pt-[12vh] backdrop-blur-sm animate-fade-in" onMouseDown={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-3 pt-[10vh] backdrop-blur-sm animate-fade-in" onMouseDown={() => setOpen(false)}>
           <div
-            className="w-full max-w-xl overflow-hidden rounded-xl border border-line-strong bg-surface shadow-2xl animate-fade-up"
+            className="w-full max-w-2xl overflow-hidden rounded-[22px] border-[1.5px] border-ink bg-surface shadow-[8px_8px_0_var(--ink)] animate-fade-up"
             onMouseDown={(e) => e.stopPropagation()}
           >
+            <div className="mono flex items-center justify-between border-b border-ink bg-ink px-4 py-2.5 text-[8.5px] uppercase tracking-[0.14em] text-bg">
+              <span>Kitforge index / {liveTools.length} tools</span>
+              <span>esc to close</span>
+            </div>
             <div className="flex items-center gap-3 border-b border-line px-4">
               <Search className="size-4 text-ink-3" />
               <input
@@ -76,16 +79,23 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
                 value={q}
                 onChange={(e) => { setQ(e.target.value); setActive(0); }}
                 onKeyDown={onKeyDown}
-                placeholder="Search 200+ tools — try “pdf”, “hash”, “resize”"
+                placeholder="Type a tool, a file type or a job…"
                 className="h-14 w-full bg-transparent text-[15px] outline-none placeholder:text-ink-3"
               />
-              <kbd className="mono rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-3">ESC</kbd>
             </div>
 
-            <div className="max-h-[52vh] overflow-y-auto p-2">
-              {!q.trim() && <div className="label px-2 py-2">Popular</div>}
+            <div className="max-h-[52vh] overflow-y-auto">
+              {!q.trim() && (
+                <div className="mono flex items-center justify-between border-b border-line px-4 py-2 text-[8px] uppercase tracking-[0.14em] text-ink-3">
+                  <span>Most opened</span>
+                  <span>↑↓ move · ↵ open</span>
+                </div>
+              )}
               {results.length === 0 && (
-                <div className="px-3 py-10 text-center text-sm text-ink-3">No tools match “{q}”.</div>
+                <div className="px-3 py-12 text-center">
+                  <p className="display text-[30px]">No match.</p>
+                  <p className="mono mt-2 text-[9px] uppercase tracking-[0.12em] text-ink-3">try a shorter word</p>
+                </div>
               )}
               {results.map((t, i) => {
                 const cat = categoryMap[t.category];
@@ -94,16 +104,15 @@ export function CommandPalette({ compact = false }: { compact?: boolean }) {
                     key={t.slug}
                     onMouseEnter={() => setActive(i)}
                     onClick={() => go(t.slug)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors ${i === active ? "bg-surface-2" : ""}`}
+                    className={`tool-row w-full border-t-0 border-b border-line text-left ${i === active ? "bg-accent text-black" : ""}`}
                   >
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-line" style={{ color: cat?.accent, background: `${cat?.accent}14` }}>
-                      <CategoryIcon name={cat?.icon ?? "folder"} className="size-4" />
+                    <span className={`tool-row-num ${i === active ? "!text-black/50" : ""}`}>{String(i + 1).padStart(2, "0")}</span>
+                    <span className="min-w-0">
+                      <span className="tool-row-name">{t.name}</span>
+                      <span className="tool-row-tag">{t.tagline}</span>
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-semibold">{t.name}</span>
-                      <span className="block truncate text-[12px] text-ink-3">{cat?.name} · {t.tagline}</span>
-                    </span>
-                    {i === active && <CornerDownLeft className="size-3.5 shrink-0 text-ink-3" />}
+                    <span className={`tool-row-cat hidden sm:inline-block ${i === active ? "!border-black/35 !text-black/60" : ""}`}>{cat?.name}</span>
+                    {i === active && <CornerDownLeft className="size-3.5 shrink-0" />}
                   </button>
                 );
               })}

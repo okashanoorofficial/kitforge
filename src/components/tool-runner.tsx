@@ -54,7 +54,7 @@ export function ToolRunner({ tool }: { tool: Tool }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       {tool.options && tool.options.length > 0 && (
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-line bg-bg-2/50 px-4 py-3">
           {tool.options.map((o) => (

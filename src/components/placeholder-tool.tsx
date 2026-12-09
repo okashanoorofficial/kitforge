@@ -13,8 +13,8 @@ export function PlaceholderTool({ options }: { options?: Option[] }) {
 
   const width = Math.max(16, Math.min(8000, Number(values.width ?? 1200) || 1200));
   const height = Math.max(16, Math.min(8000, Number(values.height ?? 628) || 628));
-  const bg = String(values.bg ?? "#141416");
-  const fg = String(values.fg ?? "#f3f0e9");
+  const bg = String(values.bg ?? "#141414");
+  const fg = String(values.fg ?? "#F2E7DC");
   const label = String(values.text ?? "").trim() || `${width} × ${height}`;
   const format = String(values.format ?? "png");
 
@@ -60,7 +60,7 @@ export function PlaceholderTool({ options }: { options?: Option[] }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <OptionsBar options={options} values={values} onChange={(k, v) => setValues((s) => ({ ...s, [k]: v }))} />
       <div className="flex flex-col items-center gap-4 p-5">
         <div className="w-full max-w-[720px] overflow-hidden rounded-lg border border-line">

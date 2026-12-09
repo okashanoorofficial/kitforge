@@ -46,7 +46,7 @@ export function DocTool({
   const totalLabel = isPayslip ? "Net pay" : "Total";
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="flex items-center justify-between border-b border-line bg-bg-2/50 px-4 py-2.5">
         <span className="label">Details</span>
         <button onClick={() => window.print()} className="btn btn-accent btn-sm">

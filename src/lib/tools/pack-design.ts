@@ -121,11 +121,11 @@ export const designTools: Tool[] = [
     summary: "Convert a colour between HEX, RGB, HSL, HSV and OKLCH, with copy-ready CSS.",
     keywords: ["color converter", "hex to rgb", "oklch"],
     worksWith: ["color", "text"],
-    placeholder: "#ff4d00",
+    placeholder: "#FFB5AD",
     options: [chk("swatch", "Include a swatch line", false)],
     run: (s) => {
       const c = parseColor(s.split("\n")[0] ?? "");
-      return c ? describe(c) : "Enter a colour like #ff4d00, rgb(255 77 0) or hsl(17 100% 50%).";
+      return c ? describe(c) : "Enter a colour like #FFB5AD, rgb(255 77 0) or hsl(17 100% 50%).";
     },
   }),
 
@@ -134,11 +134,11 @@ export const designTools: Tool[] = [
     summary: "Generate complementary, analogous, triadic, split-complementary and monochrome palettes from a base colour.",
     keywords: ["color palette", "color harmony", "palette generator"],
     worksWith: ["color", "text"],
-    placeholder: "#ff4d00",
+    placeholder: "#FFB5AD",
     options: [sel("mode", "Harmony", "complementary", [["complementary", "Complementary"], ["analogous", "Analogous"], ["triadic", "Triadic"], ["split", "Split complementary"], ["tetradic", "Tetradic"], ["mono", "Monochrome"]])],
     run: (s, o) => {
       const c = parseColor(s.trim());
-      if (!c) return "Enter a valid colour, for example #ff4d00.";
+      if (!c) return "Enter a valid colour, for example #FFB5AD.";
       const m: Record<string, RGB[]> = {
         complementary: [c, rotate(c, 180)],
         analogous: [rotate(c, -30), c, rotate(c, 30)],
@@ -156,7 +156,7 @@ export const designTools: Tool[] = [
     summary: "Build a nine-step shade and tint scale from a base colour, ready for a design token file.",
     keywords: ["shades", "tints", "color scale"],
     worksWith: ["color", "none"],
-    options: [colorOpt("base", "Base colour", "#ff4d00")],
+    options: [colorOpt("base", "Base colour", "#FFB5AD")],
     generate: (o) => {
       const c = parseColor(o.base) ?? { r: 255, g: 77, b: 0 };
       const steps = [95, 88, 78, 66, 52, 40, 30, 22, 15];
@@ -174,7 +174,7 @@ export const designTools: Tool[] = [
     keywords: ["css gradient", "gradient generator"],
     worksWith: ["color", "none"],
     options: [
-      colorOpt("a", "From", "#ff4d00"),
+      colorOpt("a", "From", "#FFB5AD"),
       colorOpt("b", "To", "#8b5cf6"),
       num("angle", "Angle", 135, { min: 0, max: 360 }),
       sel("type", "Type", "linear", [["linear", "Linear"], ["radial", "Radial"], ["conic", "Conic"]]),
@@ -191,7 +191,7 @@ export const designTools: Tool[] = [
     summary: "Check the WCAG contrast ratio between text and background colours, including AA and AAA results.",
     keywords: ["contrast ratio", "wcag", "accessibility"],
     worksWith: ["color", "none"],
-    options: [colorOpt("fg", "Text", "#f3f0e9"), colorOpt("bg", "Background", "#09090a")],
+    options: [colorOpt("fg", "Text", "#F2E7DC"), colorOpt("bg", "Background", "#141414")],
     generate: (o) => {
       const fg = parseColor(o.fg), bg = parseColor(o.bg);
       if (!fg || !bg) return "Pick both colours.";
@@ -212,7 +212,7 @@ export const designTools: Tool[] = [
     summary: "Blend two colours together at a chosen ratio and get the resulting HEX and RGB values.",
     keywords: ["mix colors", "blend colors"],
     worksWith: ["color", "text"],
-    options: [txt("a", "First colour", "#ff4d00"), txt("b", "Second colour", "#8b5cf6"), num("percent", "Second colour %", 50, { min: 0, max: 100 })],
+    options: [txt("a", "First colour", "#FFB5AD"), txt("b", "Second colour", "#8b5cf6"), num("percent", "Second colour %", 50, { min: 0, max: 100 })],
     run: (_, o) => {
       const a = parseColor(o.a), b = parseColor(o.b);
       if (!a || !b) return "Enter two valid colours.";
@@ -264,7 +264,7 @@ export const designTools: Tool[] = [
     summary: "Pick any colour and copy it instantly as HEX, RGB, HSL and OKLCH.",
     keywords: ["color picker", "hex color"],
     worksWith: ["color", "none"],
-    options: [colorOpt("c", "Colour", "#ff4d00")],
+    options: [colorOpt("c", "Colour", "#FFB5AD")],
     generate: (o) => describe(parseColor(o.c) ?? { r: 255, g: 77, b: 0 }),
   }),
 
@@ -309,7 +309,7 @@ export const designTools: Tool[] = [
     options: [
       num("width", "Width (px)", 2, { min: 0, max: 40 }),
       sel("style", "Style", "solid", [["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["double", "Double"], ["groove", "Groove"], ["ridge", "Ridge"], ["inset", "Inset"], ["outset", "Outset"]]),
-      colorOpt("color", "Colour", "#ff4d00"),
+      colorOpt("color", "Colour", "#FFB5AD"),
       num("radius", "Radius (px)", 12, { min: 0, max: 200 }),
     ],
     generate: (o) => `border: ${o.width}px ${o.style} ${o.color};\nborder-radius: ${o.radius}px;`,
@@ -398,7 +398,7 @@ export const designTools: Tool[] = [
     worksWith: ["color", "none"],
     options: [
       txt("text", "Letter or text", "K"),
-      colorOpt("bg", "Background", "#141416"),
+      colorOpt("bg", "Background", "#141414"),
       colorOpt("fg", "Letter colour", "#f5f2ec"),
       sel("shape", "Shape", "rounded", [["rounded", "Rounded square"], ["circle", "Circle"], ["square", "Square"]]),
     ],
@@ -421,7 +421,7 @@ export const designTools: Tool[] = [
     keywords: ["css variables", "design tokens", "tailwind colors"],
     worksWith: ["color", "code", "none"],
     options: [
-      area("colors", "Colours (one per line)", "#ff4d00\n#ffb300\n#141416\n#f5f2ec"),
+      area("colors", "Colours (one per line)", "#FFB5AD\n#ffb300\n#141414\n#f5f2ec"),
       txt("name", "Token name prefix", "brand"),
       sel("format", "Output format", "css", [["css", "CSS variables"], ["tailwind", "Tailwind colours"], ["json", "JSON tokens"]]),
     ],
@@ -445,10 +445,10 @@ export const designTools: Tool[] = [
     summary: "Find the complementary colour (180° away) of any hex, RGB or HSL colour, in every format.",
     keywords: ["complementary color", "opposite color"],
     worksWith: ["color", "text"],
-    placeholder: "#ff4d00",
+    placeholder: "#FFB5AD",
     run: (s) => {
       const c = parseColor(s.split("\n")[0] ?? "");
-      return c ? describe(rotate(c, 180)) : "Enter a colour like #ff4d00.";
+      return c ? describe(rotate(c, 180)) : "Enter a colour like #FFB5AD.";
     },
   }),
 
@@ -457,10 +457,10 @@ export const designTools: Tool[] = [
     summary: "Generate a triadic colour scheme from one base colour, in HEX with HSL values.",
     keywords: ["triadic colors", "color harmony"],
     worksWith: ["color", "text"],
-    placeholder: "#ff4d00",
+    placeholder: "#FFB5AD",
     run: (s) => {
       const c = parseColor(s.split("\n")[0] ?? "");
-      if (!c) return "Enter a colour like #ff4d00.";
+      if (!c) return "Enter a colour like #FFB5AD.";
       return [c, rotate(c, 120), rotate(c, 240)]
         .map((x) => { const h = rgbToHsl(x); return `${toHex(x)}   ${h.h.toFixed(0)}° ${h.s.toFixed(0)}% ${h.l.toFixed(0)}%`; })
         .join("\n");
@@ -472,7 +472,7 @@ export const designTools: Tool[] = [
     summary: "Convert hex colours (with or without #) to RGB values, one per line.",
     keywords: ["hex to rgb", "hex converter"],
     worksWith: ["color", "text"],
-    placeholder: "#ff4d00",
+    placeholder: "#FFB5AD",
     run: (s) => s.split("\n").filter((l) => l.trim()).map((l) => {
       const c = parseColor(l.trim());
       return c ? `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})` : `${l.trim()}  →  not a colour`;
@@ -507,8 +507,8 @@ export const designTools: Tool[] = [
       num("width", "Width", 1200, { min: 16, max: 8000 }),
       num("height", "Height", 628, { min: 16, max: 8000 }),
       txt("text", "Label", ""),
-      colorOpt("bg", "Background", "#141416"),
-      colorOpt("fg", "Text colour", "#f3f0e9"),
+      colorOpt("bg", "Background", "#141414"),
+      colorOpt("fg", "Text colour", "#F2E7DC"),
       sel("format", "Format", "png", [["png", "PNG"], ["jpeg", "JPEG"]]),
     ],
   }),
@@ -518,7 +518,7 @@ export const designTools: Tool[] = [
     summary: "Convert a colour plus opacity into 8-digit hex (#RRGGBBAA), rgba() and modern rgb() / alpha syntax.",
     keywords: ["opacity converter", "hex alpha", "rgba converter"],
     worksWith: ["color", "code", "none"],
-    options: [colorOpt("color", "Colour", "#ff4d00"), num("opacity", "Opacity %", 60, { min: 0, max: 100 })],
+    options: [colorOpt("color", "Colour", "#FFB5AD"), num("opacity", "Opacity %", 60, { min: 0, max: 100 })],
     generate: (o) => {
       const c = parseColor(String(o.color)) ?? { r: 255, g: 77, b: 0 };
       const a = Math.max(0, Math.min(100, Number(o.opacity ?? 100)));
@@ -535,7 +535,7 @@ export const designTools: Tool[] = [
     summary: "Generate a layered, soft mesh-gradient background from a palette of up to four colours.",
     keywords: ["mesh gradient", "css gradient", "mesh", "gradient generator", "aurora"],
     worksWith: ["color", "code", "none"],
-    options: [colorOpt("c1", "Colour 1", "#ff4d00"), colorOpt("c2", "Colour 2", "#8b5cf6"), colorOpt("c3", "Colour 3", "#22c55e"), colorOpt("c4", "Colour 4", "#0ea5e9")],
+    options: [colorOpt("c1", "Colour 1", "#FFB5AD"), colorOpt("c2", "Colour 2", "#8b5cf6"), colorOpt("c3", "Colour 3", "#22c55e"), colorOpt("c4", "Colour 4", "#0ea5e9")],
     generate: (o) => {
       const c = (x: string) => x;
       return [
@@ -741,10 +741,10 @@ export const designTools: Tool[] = [
     summary: "Generate an SVG favicon from one or two characters and a color.",
     keywords: ["favicon", "text favicon", "icon generator", "svg favicon"],
     worksWith: ["code", "color"],
-    options: [txt("text", "Text (1-2 chars)", "K"), colorOpt("bg", "Background", "#ff4d00"), colorOpt("fg", "Text color", "#ffffff")],
+    options: [txt("text", "Text (1-2 chars)", "K"), colorOpt("bg", "Background", "#FFB5AD"), colorOpt("fg", "Text color", "#ffffff")],
     generate: (o) => {
       const t = String(o.text ?? "K").slice(0, 2).toUpperCase();
-      const bg = String(o.bg ?? "#ff4d00");
+      const bg = String(o.bg ?? "#FFB5AD");
       const fg = String(o.fg ?? "#ffffff");
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="${bg}"/>
@@ -775,7 +775,7 @@ export const designTools: Tool[] = [
     summary: "A lightweight SVG cleanup: remove comments, metadata, and collapse whitespace.",
     keywords: ["svg optimizer", "svg minify", "optimize svg", "svg"],
     worksWith: ["code", "image"],
-    options: [area("svg", "SVG markup", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n  <!-- comment -->\n  <circle cx="50" cy="50" r="40" fill="#ff4d00" />\n</svg>')],
+    options: [area("svg", "SVG markup", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n  <!-- comment -->\n  <circle cx="50" cy="50" r="40" fill="#FFB5AD" />\n</svg>')],
     generate: (o) => {
       let s = String(o.svg ?? "");
       const before = s.length;

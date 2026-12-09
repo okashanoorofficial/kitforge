@@ -52,5 +52,6 @@ Next.js 16 · React 19 · TypeScript · Tailwind CSS · pdf-lib · fflate · pap
 
 ## Deploy
 
-Import the repo into Vercel (framework preset: Next.js, build command `pnpm build`) or any static
-host. Set `NEXT_PUBLIC_SITE_URL` if you want sitemap/canonical URLs to use your own domain.
+Deployed on Netlify from `main` (build command `pnpm build`, output `.next` via the official
+Next.js runtime). Any other static host that supports Next.js works too. Set `NEXT_PUBLIC_SITE_URL`
+if you want sitemap/canonical URLs to use your own domain.

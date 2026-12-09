@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { ToolList } from "@/components/tool-list";
-import { CategoryIcon } from "@/components/category-icon";
+import { Barcode, PixelSquares, SectionLabel } from "@/components/motifs";
 import { toMini } from "@/lib/mini";
 import { categories, categoryMap } from "@/lib/categories";
 import { toolsIn } from "@/lib/tools";
@@ -40,64 +40,84 @@ export default async function CategoryPage({ params }: { params: Promise<{ categ
   const index = categories.findIndex((x) => x.id === c.id);
 
   return (
-    <div className="shell py-10 sm:py-14">
-      <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
-        <Link href="/tools/" className="hover:text-ink">All tools</Link>
+    <div className="shell py-8 sm:py-10">
+      <div className="mono flex flex-wrap items-center gap-2 text-[8.5px] uppercase tracking-[0.12em] text-ink-3">
+        <Link href="/tools/" className="hover:text-ink">Index</Link>
         <span>/</span>
         <span className="text-ink-2">{c.name}</span>
       </div>
 
-      <div className="mt-6 flex flex-col gap-6 border-b border-line pb-9 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-2xl">
-          <div className="flex items-center gap-3">
-            <span
-              className="flex size-11 items-center justify-center rounded-lg border"
-              style={{ color: c.accent, background: `${c.accent}12`, borderColor: `${c.accent}30` }}
-            >
-              <CategoryIcon name={c.icon} className="size-5" />
-            </span>
-            <p className="label" style={{ color: c.accent }}>
-              {String(index + 1).padStart(2, "0")} / 12
-            </p>
+      <div className="mt-5 overflow-hidden rounded-[26px] border-[1.5px] border-ink">
+        <div className="grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.55fr)]">
+          <div className="relative bg-surface p-6 sm:p-9">
+            <div className="pointer-events-none absolute inset-0 grid-paper opacity-50" />
+            <div className="relative">
+              <SectionLabel index={`Shelf ${String(index + 1).padStart(2, "0")} / 12`}>{c.name}</SectionLabel>
+              <h1 className="display mt-4 text-[clamp(48px,8vw,88px)] leading-[0.85] tracking-[-0.02em]">
+                {c.name}
+                <br />
+                <em>tools.</em>
+              </h1>
+              <p className="mt-5 max-w-lg text-[14px] leading-relaxed text-ink-2">{c.description}</p>
+
+              <div className="mt-6 flex flex-wrap items-center gap-2">
+                <span className="stamp">{tools.length} tools</span>
+                <span className="stamp">runs locally</span>
+                <span className="stamp">no account</span>
+                <span className="stamp">free</span>
+              </div>
+            </div>
           </div>
-          <h1 className="display mt-4 text-[clamp(36px,6vw,58px)] leading-[0.96]">
-            {c.name} <span className="italic">tools</span>
-          </h1>
-          <p className="mt-4 text-[14.5px] leading-relaxed text-ink-2">{c.description}</p>
-        </div>
-        <div className="shrink-0">
-          <p className="mono text-[11px] uppercase tracking-wider text-ink-3">{tools.length} tools</p>
-          <p className="mono mt-1 text-[11px] text-ink-3">local · free · no account</p>
+
+          <div className="relative overflow-hidden border-t-[1.5px] border-ink bg-accent p-6 text-black lg:border-l-[1.5px] lg:border-t-0 sm:p-8">
+            <div className="dither pointer-events-none absolute inset-0 opacity-[0.09]" />
+            <div className="relative flex h-full flex-col justify-between gap-10">
+              <div className="flex items-start justify-between gap-4">
+                <p className="mono text-[8px] uppercase tracking-[0.14em] text-black/55">On this shelf</p>
+                <PixelSquares className="size-8 opacity-70" />
+              </div>
+              <div>
+                <p className="display text-[clamp(72px,10vw,124px)] leading-[0.72] tracking-[-0.03em]">{String(tools.length).padStart(2, "0")}</p>
+                <p className="mono mt-4 max-w-[160px] text-[8px] uppercase leading-[1.5] tracking-[0.12em] text-black/60">
+                  working tools, tested in the browser
+                </p>
+              </div>
+              <div className="flex items-end justify-between gap-4">
+                <span className="mono text-[8px] uppercase tracking-[0.12em] text-black/50">KF / {String(index + 1).padStart(2, "0")}</span>
+                <Barcode className="text-black/70" />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="mt-8">
+      <div className="mt-10">
         <ToolList tools={tools.map(toMini)} placeholder={`Filter ${c.name.toLowerCase()} tools…`} showCategory={false} />
       </div>
 
       <div className="mt-14 border-t border-line pt-8">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[15px] font-bold tracking-tight">Keep browsing</h2>
-          <Link href="/tools/" className="text-[12.5px] text-ink-3 hover:text-ink">All categories</Link>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <SectionLabel index="Next">Keep browsing</SectionLabel>
+            <h2 className="display mt-2 text-[34px] leading-none">Other shelves <em>in the shed.</em></h2>
+          </div>
+          <Link href="/tools/" className="mono text-[9px] uppercase tracking-[0.12em] underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+            full index ↗
+          </Link>
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {others.slice(0, 6).map((o) => (
-            <Link key={o.id} href={`/${o.id}/`} className="card card-hover flex items-center gap-3 p-3.5">
-              <span
-                className="flex size-8 shrink-0 items-center justify-center rounded-md border"
-                style={{ color: o.accent, background: `${o.accent}12`, borderColor: `${o.accent}30` }}
-              >
-                <CategoryIcon name={o.icon} className="size-4" />
-              </span>
+            <Link key={o.id} href={`/${o.id}/`} className="card card-hover group flex items-center gap-4 p-4">
+              <span className="mono text-[9px] text-ink-3">{String(categories.findIndex((x) => x.id === o.id) + 1).padStart(2, "0")}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-semibold">{o.name}</span>
-                <span className="mono block text-[10px] text-ink-3">{toolsIn(o.id).length} tools</span>
+                <span className="display block text-[24px] leading-none">{o.name}</span>
+                <span className="mono mt-1 block text-[8px] uppercase tracking-[0.12em] text-ink-3">{toolsIn(o.id).length} tools</span>
               </span>
-              <ArrowRight className="size-3.5 text-ink-3" />
+              <ArrowUpRight className="size-4 text-ink-3" />
             </Link>
           ))}
         </div>
-        <Link href="/" className="btn btn-ghost btn-sm mt-6 !px-0 text-ink-3">
+        <Link href="/" className="btn btn-ghost btn-sm mt-7 !px-0 text-ink-3">
           <ArrowLeft className="size-3.5" /> Back home
         </Link>
       </div>

@@ -85,7 +85,7 @@ export function TotpTool() {
   const pct = Math.min(100, (remaining / period) * 100);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="border-b border-line p-4 sm:p-5">
         <span className="label mb-1.5 flex items-center gap-1.5"><KeyRound className="size-3.5" /> Base32 secret</span>
         <input
@@ -122,7 +122,7 @@ export function TotpTool() {
 
       <div className="flex flex-col items-center gap-3 p-6 text-center">
         {error ? (
-          <p className="text-[13px] text-red-400">{error}</p>
+          <p className="text-[13px] text-ink">{error}</p>
         ) : code ? (
           <>
             <p className="mono text-[44px] font-bold leading-none tracking-[0.18em] tabular-nums">{code}</p>

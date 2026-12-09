@@ -1,4 +1,4 @@
-import { area, chk, colorOpt, num, sel, textTool, genTool, tool, txt } from "./helpers";
+import { area, colorOpt, num, sel, textTool, genTool, tool, txt } from "./helpers";
 import type { Tool } from "./types";
 
 const makeSocial = (slug: string, name: string, tagline: string, summary: string, preset: string, w: number, h: number): Tool =>
@@ -23,7 +23,7 @@ const makeSocial = (slug: string, name: string, tagline: string, summary: string
       num("height", "Height", h, { min: 200, max: 4000 }),
       txt("headline", "Headline", name.replace(" Maker", "").replace(" Image", "")),
       txt("sub", "Subline", "Made in the browser"),
-      txt("bg", "Background", "#ff4d00"),
+      txt("bg", "Background", "#FFB5AD"),
       sel("fit", "Image fit", "cover", [["cover", "Cover"], ["contain", "Contain"]]),
     ],
   });
@@ -105,9 +105,9 @@ export const socialTools: Tool[] = [
       txt("name", "Name", "Okashanoor"),
       txt("bio", "Bio", "Student developer from Pakistan. Building small tools for the web."),
       area("links", "Links (Label | URL, one per line)", "GitHub | https://github.com/okashanoorofficial\nKitforge | https://github.com/okashanoorofficial/kitforge"),
-      colorOpt("bg", "Background", "#09090a"),
-      colorOpt("fg", "Text colour", "#f3f0e9"),
-      colorOpt("accent", "Accent", "#ff4d00"),
+      colorOpt("bg", "Background", "#141414"),
+      colorOpt("fg", "Text colour", "#F2E7DC"),
+      colorOpt("accent", "Accent", "#FFB5AD"),
     ],
     generate: (o) => {
       const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -271,16 +271,4 @@ ${buttons}
   }),
 
 
-  genTool("caption-formatter", "Caption Formatter", "social", {
-    tagline: "Clean up captions before posting.",
-    summary: "Trim whitespace, normalise line breaks and tidy a social caption.",
-    keywords: ["caption formatter", "caption", "instagram caption", "social"],
-    worksWith: ["text"],
-    options: [txt("caption", "Caption", "Hello world\n\n\n\n#tag"), chk("trim", "Trim extra blank lines", true)],
-    generate: (o) => {
-      let t = String(o.caption ?? "");
-      if (o.trim) t = t.replace(/\n{3,}/g, "\n\n");
-      return t.trim();
-    },
-  }),
 ];

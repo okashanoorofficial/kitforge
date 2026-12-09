@@ -1562,7 +1562,7 @@ export const developerTools: Tool[] = [
     summary: "Generate a modern CSS button with variant, size and colour options.",
     keywords: ["css button", "button generator", "css design", "css component"],
     worksWith: ["code", "color", "none"],
-    options: [colorOpt("bg", "Background", "#ff4d00"), num("size", "Height (px)", 44, { min: 32, max: 72 }), sel("variant", "Variant", "solid", [["solid", "Solid"], ["outline", "Outline"], ["ghost", "Ghost"]])],
+    options: [colorOpt("bg", "Background", "#FFB5AD"), num("size", "Height (px)", 44, { min: 32, max: 72 }), sel("variant", "Variant", "solid", [["solid", "Solid"], ["outline", "Outline"], ["ghost", "Ghost"]])],
     generate: (o) => `button {\n  appearance: none;\n  border: ${o.variant === "outline" ? `1.5px solid ${o.bg}` : "none"};\n  cursor: pointer;\n  font: inherit;\n  height: ${o.size}px;\n  padding: 0 ${o.size / 2}px;\n  border-radius: 10px;\n  background: ${o.variant === "solid" ? o.bg : "transparent"};\n  color: ${o.variant === "solid" ? "#ffffff" : o.bg};\n  font-weight: 600;\n  letter-spacing: 0.02em;\n}\nbutton:hover { filter: brightness(1.08); }\nbutton:active { transform: translateY(1px); }`,
   }),
 
@@ -1589,13 +1589,13 @@ export const developerTools: Tool[] = [
     generate: (o) => {
       const size = Number(o.size) || 24;
       let bg = "";
-      if (o.kind === "dots") bg = `radial-gradient(#ff4d00 1.2px, transparent 1.2px)`;
-      else if (o.kind === "stripes") bg = `repeating-linear-gradient(45deg, #ff4d00 0 2px, transparent 2px ${size * 2}px)`;
-      else if (o.kind === "grid") bg = `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${size}px 100% / ${size}px ${size}px`;
-      else if (o.kind === "waves") bg = `repeating-radial-gradient(circle at 50% 50%, transparent 0 ${size / 2}px, #ff4d00 ${size / 2}px ${size}px)`;
-      else bg = `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${size * 2}px 100% / ${size * 2}px ${size * 2}px`;
+      if (o.kind === "dots") bg = `radial-gradient(#FFB5AD 1.2px, transparent 1.2px)`;
+      else if (o.kind === "stripes") bg = `repeating-linear-gradient(45deg, #FFB5AD 0 2px, transparent 2px ${size * 2}px)`;
+      else if (o.kind === "grid") bg = `repeating-conic-gradient(#FFB5AD 0% 25%, transparent 0% 50%) ${size}px 100% / ${size}px ${size}px`;
+      else if (o.kind === "waves") bg = `repeating-radial-gradient(circle at 50% 50%, transparent 0 ${size / 2}px, #FFB5AD ${size / 2}px ${size}px)`;
+      else bg = `repeating-conic-gradient(#FFB5AD 0% 25%, transparent 0% 50%) ${size * 2}px 100% / ${size * 2}px ${size * 2}px`;
       const sizeVal = o.kind === "waves" ? size : o.kind === "grid" || o.kind === "checker" ? (o.kind === "grid" ? size : size * 2) : o.kind === "stripes" ? size * 2 : size;
-      const image = o.kind === "dots" ? `radial-gradient(#ff4d00 1.2px, transparent 1.2px) ${sizeVal}px ${sizeVal}px / ${sizeVal}px ${sizeVal}px no-repeat` : o.kind === "stripes" ? `repeating-linear-gradient(45deg, #ff4d00 0 2px, transparent 2px ${sizeVal * 2}px) ${sizeVal * 2}px 100% / ${sizeVal * 2}px 100% no-repeat` : o.kind === "grid" ? `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${sizeVal}px 100% / ${sizeVal}px ${sizeVal}px no-repeat` : o.kind === "waves" ? `repeating-radial-gradient(circle at 50% 50%, transparent 0 ${sizeVal / 2}px, #ff4d00 ${sizeVal / 2}px ${sizeVal}px) ${sizeVal}px} ${sizeVal}px / ${sizeVal}px ${sizeVal}px no-repeat` : `repeating-conic-gradient(#ff4d00 0% 25%, transparent 0% 50%) ${sizeVal * 2}px 100% / ${sizeVal * 2}px ${sizeVal * 2}px no-repeat`;
+      const image = o.kind === "dots" ? `radial-gradient(#FFB5AD 1.2px, transparent 1.2px) ${sizeVal}px ${sizeVal}px / ${sizeVal}px ${sizeVal}px no-repeat` : o.kind === "stripes" ? `repeating-linear-gradient(45deg, #FFB5AD 0 2px, transparent 2px ${sizeVal * 2}px) ${sizeVal * 2}px 100% / ${sizeVal * 2}px 100% no-repeat` : o.kind === "grid" ? `repeating-conic-gradient(#FFB5AD 0% 25%, transparent 0% 50%) ${sizeVal}px 100% / ${sizeVal}px ${sizeVal}px no-repeat` : o.kind === "waves" ? `repeating-radial-gradient(circle at 50% 50%, transparent 0 ${sizeVal / 2}px, #FFB5AD ${sizeVal / 2}px ${sizeVal}px) ${sizeVal}px} ${sizeVal}px / ${sizeVal}px ${sizeVal}px no-repeat` : `repeating-conic-gradient(#FFB5AD 0% 25%, transparent 0% 50%) ${sizeVal * 2}px 100% / ${sizeVal * 2}px ${sizeVal * 2}px no-repeat`;
       return `background-color: #0a0a0b;\nbackground-image: ${image};`;
     },
   }),

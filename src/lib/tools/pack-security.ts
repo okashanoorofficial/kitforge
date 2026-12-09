@@ -392,21 +392,21 @@ export const securityTools: Tool[] = [
   }),
 
 
-  genTool("encrypt-text", "Encrypt Text", "security", {
+  tool("encrypt-text", "Encrypt Text", "security", {
     tagline: "Encrypt text with a passphrase (AES-GCM).",
-    summary: "Encrypt plain text in the browser using AES-GCM and a passphrase. Output is base64.",
+    summary: "Encrypt plain text in the browser using AES-256-GCM and a passphrase. Output is base64.",
     keywords: ["encrypt text", "text encryption", "aes", "encrypt"],
     worksWith: ["text"],
-    options: [area("text", "Text", "secret message"), txt("password", "Passphrase", "password123")],
-    generate: (o) => "Use the AES Encrypt/Decrypt tool for full AES-GCM encryption in the browser. This shortcut prepares your text: " + String(o.text ?? ""),
+    kind: "custom",
+    ui: "aes",
   }),
 
-  genTool("decrypt-text", "Decrypt Text", "security", {
+  tool("decrypt-text", "Decrypt Text", "security", {
     tagline: "Decrypt AES-GCM encrypted text.",
-    summary: "Decrypt text encrypted with the AES Encrypt tool using the same passphrase.",
+    summary: "Decrypt text encrypted with AES-256-GCM and the same passphrase — all in this tab.",
     keywords: ["decrypt text", "text decryption", "aes", "decrypt"],
     worksWith: ["text"],
-    options: [area("text", "Encrypted (base64)", ""), txt("password", "Passphrase", "password123")],
-    generate: () => "Use the AES Encrypt/Decrypt tool for full AES-GCM decryption in the browser.",
+    kind: "custom",
+    ui: "aes",
   }),
 ];

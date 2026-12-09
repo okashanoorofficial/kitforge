@@ -11,7 +11,7 @@ function escapeWifi(s: string) {
 
 export function QrTool() {
   const [mode, setMode] = useState<Mode>("url");
-  const [value, setValue] = useState("https://kitforge.vercel.app");
+  const [value, setValue] = useState("https://kitforge.netlify.app");
   const [size, setSize] = useState(320);
   const [margin, setMargin] = useState(2);
   const [ec, setEc] = useState<"L" | "M" | "Q" | "H">("M");
@@ -100,7 +100,7 @@ export function QrTool() {
   const field = "field h-9 px-2 text-[13px]";
 
   return (
-    <div className="grid overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-[1fr_340px]">
+    <div className="grid overflow-hidden rounded-[18px] border border-line-strong bg-surface lg:grid-cols-[1fr_340px]">
       <div className="border-b border-line p-4 sm:p-5 lg:border-b-0 lg:border-r">
         <div className="flex flex-wrap gap-1.5">
           {(["url", "text", "wifi", "email", "phone", "sms"] as Mode[]).map((m) => (
@@ -204,7 +204,7 @@ export function QrTool() {
         <div className="flex items-center justify-center rounded-lg bg-white p-3 shadow-sm">
           <canvas ref={canvasRef} className="max-w-full" />
         </div>
-        {error && <p className="text-center text-[12px] text-red-400">{error}</p>}
+        {error && <p className="text-center text-[12px] text-ink">{error}</p>}
         <div className="flex flex-wrap justify-center gap-2">
           <button onClick={png} className="btn btn-accent btn-sm"><Download className="size-3.5" /> PNG</button>
           <button onClick={svg} className="btn btn-sm"><Download className="size-3.5" /> SVG</button>

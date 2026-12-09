@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<"dark" | "light">("light");
 
   useEffect(() => {
-    const saved = (localStorage.getItem("kf-theme") as "dark" | "light" | null) ?? "dark";
+    const saved = (localStorage.getItem("kf-theme") as "dark" | "light" | null) ?? "light";
     setTheme(saved);
     document.documentElement.setAttribute("data-theme", saved);
   }, []);
@@ -20,8 +20,13 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   }
 
   return (
-    <button onClick={toggle} className={`btn btn-ghost btn-sm !px-2.5 ${className}`} aria-label="Toggle theme" title="Toggle theme">
-      {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    <button
+      onClick={toggle}
+      className={`flex size-9 items-center justify-center rounded-full text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink ${className}`}
+      aria-label="Toggle theme"
+      title="Toggle theme"
+    >
+      {theme === "dark" ? <Sun className="size-[15px]" /> : <Moon className="size-[15px]" />}
     </button>
   );
 }

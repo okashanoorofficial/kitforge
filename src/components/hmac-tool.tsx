@@ -52,7 +52,7 @@ export function HmacTool() {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="grid gap-4 border-b border-line p-4 sm:grid-cols-3 sm:p-5">
         <label className="block">
           <span className="label mb-1.5 block">Algorithm</span>
@@ -93,7 +93,7 @@ export function HmacTool() {
         <div className="mt-2 rounded-lg border border-line bg-bg-2 p-3">
           <code className="break-all font-mono text-[12.5px] leading-relaxed text-ink-2">{output || "—"}</code>
         </div>
-        {error && <p className="mt-2 text-[12px] text-red-400">{error}</p>}
+        {error && <p className="mt-2 text-[12px] text-ink">{error}</p>}
         <p className="mono mt-3 text-[10.5px] leading-relaxed text-ink-3">
           Computed with Web Crypto HMAC. The key is used as UTF-8 text; it never leaves this tab.
         </p>

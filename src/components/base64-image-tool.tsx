@@ -41,7 +41,7 @@ export function Base64ImageTool() {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="border-b border-line p-4 sm:p-5">
         <span className="label mb-1.5 block">Data URL or Base64</span>
         <textarea

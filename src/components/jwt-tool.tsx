@@ -39,7 +39,7 @@ export function JwtTool() {
   const iat = parsed && "payload" in parsed ? Number((parsed as any).payload?.iat) : NaN;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="overflow-hidden rounded-[18px] border border-line-strong bg-surface">
       <div className="border-b border-line p-4 sm:p-5">
         <span className="label mb-1.5 block">JSON Web Token</span>
         <textarea
@@ -55,7 +55,7 @@ export function JwtTool() {
       </div>
 
       {"error" in (parsed ?? {}) ? (
-        <div className="flex items-center gap-2 px-4 py-4 text-[13px] text-red-400">
+        <div className="flex items-center gap-2 px-4 py-4 text-[13px] text-ink">
           <AlertTriangle className="size-4" /> {(parsed as any).error}
         </div>
       ) : parsed ? (
@@ -81,7 +81,7 @@ export function JwtTool() {
               <span className="text-ink-3">Issued <span className="mono text-ink-2">{Number.isFinite(iat) ? new Date(iat * 1000).toLocaleString() : "—"}</span></span>
               <span className="text-ink-3">Expires <span className="mono text-ink-2">{Number.isFinite(exp) ? new Date(exp * 1000).toLocaleString() : "—"}</span></span>
               {Number.isFinite(exp) && (
-                <span className={`mono ${exp < now ? "text-red-400" : "text-green-500"}`}>
+                <span className={`mono ${exp < now ? "text-ink" : "text-ink-2"}`}>
                   {exp < now ? "expired" : "valid"}
                 </span>
               )}
